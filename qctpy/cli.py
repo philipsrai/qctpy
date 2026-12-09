@@ -10,6 +10,7 @@ Examples
     qctpy-sample fixed-normal-mode water.fchk --quanta 0 0 1 -n 100
     qctpy-sample fixed-normal-mode water.xyz --potential water_model.py --quanta 0 2 0
     qctpy-sample thermal water.fchk --temperature 300 -n 100
+    qctpy-sample wigner water.fchk -n 100
 """
 
 import argparse
@@ -25,6 +26,7 @@ from .core import potential as pot
 from .sampling.fixed_normal_mode import sample_fixed_normal_mode
 from .sampling.microcanonical import sample_microcanonical
 from .sampling.thermal import sample_thermal
+from .sampling.wigner import sample_wigner
 
 
 def _load_system(args):
@@ -115,6 +117,23 @@ def _run_thermal(args, out):
     _write(args, system, result, f"thermal T={args.temperature:g}K ({result['method']})", out)
 
 
+def _run_wigner(args, out):
+    system = _load_system(args)
+    result = sample_wigner(system["coordinates"], system["masses"], system["hessian"],
+                           temperature=args.temperature, n_samples=args.n_samples,
+                           seed=args.seed, potential=system["potential"],
+                           symbols=system["symbols"])
+    _print_modes(result["modes"], out)
+    state = "ground state" if args.temperature == 0 else f"temperature {args.temperature:g} K"
+    out.write(f"Wigner distribution, {state}\n")
+    sampled = np.mean([s["mode_energies_kjmol"] for s in result["samples"]], axis=0)
+    out.write("Mean energy per mode (kJ/mol), sampled: "
+              + " ".join(f"{e:.3f}" for e in sampled) + "\n")
+    out.write("Mean energy per mode (kJ/mol), exact:   "
+              + " ".join(f"{e:.3f}" for e in result["mean_energy_per_mode_kjmol"]) + "\n")
+    _write(args, system, result, f"wigner T={args.temperature:g}K", out)
+
+
 def _common_arguments(parser):
     parser.add_argument("input", help="Gaussian .fchk file, or .xyz file with --potential")
     parser.add_argument("--potential", metavar="FILE.py",
@@ -162,6 +181,13 @@ def build_parser():
     thermal.add_argument("--harmonic", action="store_true",
                          help="use the harmonic scheme even when --potential is given")
     thermal.set_defaults(run=_run_thermal)
+
+    wigner = sub.add_parser("wigner",
+                            help="Wigner distribution of the ground state or a thermal ensemble")
+    _common_arguments(wigner)
+    wigner.add_argument("--temperature", type=float, default=0.0,
+                        help="temperature in K (default 0: vibrational ground state)")
+    wigner.set_defaults(run=_run_wigner)
     return parser
 
 

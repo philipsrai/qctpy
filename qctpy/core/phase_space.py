@@ -82,3 +82,22 @@ def angular_momentum(coordinates, masses, velocities):
     r = (coordinates - masses @ coordinates / masses.sum()) * c.ANGSTROM_TO_BOHR
     v = np.asarray(velocities) * c.ANGSTROM_FS_TO_AU_VELOCITY
     return np.sum(masses[:, None] * c.AMU_TO_AU * np.cross(r, v), axis=0)
+
+
+def normal_coordinates(coordinates, velocities, equilibrium, masses, mode_data):
+    """
+    Project a geometry and velocities onto the normal modes.
+
+    Inverse of modes_to_cartesian: returns arrays (Q, P) in atomic units, one entry
+    per mode, with Q the normal coordinate and P = mu Qdot its momentum. Exact for
+    displacements made of normal modes; otherwise the mass-weighted projection.
+    """
+    m = np.repeat(np.asarray(masses, dtype=float) * c.AMU_TO_AU, 3)
+    dx = ((np.asarray(coordinates) - np.asarray(equilibrium)) * c.ANGSTROM_TO_BOHR).ravel()
+    v = (np.asarray(velocities) * c.ANGSTROM_FS_TO_AU_VELOCITY).ravel()
+    q, p = [], []
+    for ck, mu in zip(mode_data["modes"], mode_data["reduced_masses"] * c.AMU_TO_AU):
+        u = ck.ravel()
+        q.append(np.sum(m * dx * u) / mu)
+        p.append(np.sum(m * v * u))
+    return np.array(q), np.array(p)
