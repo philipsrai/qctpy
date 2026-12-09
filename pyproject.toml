@@ -19,7 +19,7 @@ notebooks = ["jupyter", "matplotlib"]
 qctpy-sample = "qctpy.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+include = ["qctpy*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
