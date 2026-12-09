@@ -9,7 +9,7 @@ QCTpy is released one sampling method at a time. Every method is a standalone mo
 | Microcanonical normal-mode sampling | available | [01_microcanonical.ipynb](notebooks/01_microcanonical.ipynb) |
 | Fixed normal-mode (quantum-state-selected) sampling, harmonic and anharmonic | available | [02_fixed_normal_mode.ipynb](notebooks/02_fixed_normal_mode.ipynb) |
 | Thermal (quantum-Boltzmann) sampling, harmonic and anharmonic | available | [03_thermal.ipynb](notebooks/03_thermal.ipynb) |
-| Wigner sampling | planned | |
+| Wigner sampling, ground state and thermal | available | [04_wigner.ipynb](notebooks/04_wigner.ipynb) |
 | Thermal rotational sampling | planned | |
 | EBK diatomic sampling | planned | |
 | Bimolecular collisions | planned | |
@@ -79,6 +79,7 @@ The tests check results against exact theory, for example:
 - W. L. Hase and D. G. Buckowski, *Chem. Phys. Lett.* **74**, 284 (1980): microcanonical normal-mode sampling.
 - G. H. Peslherbe, H. Wang and W. L. Hase, *Adv. Chem. Phys.* **105**, 171 (1999): Monte Carlo sampling for classical trajectory simulations.
 - W. L. Hase, "Classical trajectory simulations: initial conditions", in *Encyclopedia of Computational Chemistry*, Vol. 1, p. 402 (Wiley, 1998): thermal normal-mode sampling as in VENUS.
+- E. Wigner, *Phys. Rev.* **40**, 749 (1932); M. Hillery, R. F. O'Connell, M. O. Scully and E. P. Wigner, *Phys. Rep.* **106**, 121 (1984): the Wigner distribution.
 - Y. Shu and D. G. Truhlar, *J. Phys. Chem. A* **128**, 3625 (2024), Appendix: anharmonic vibrational state-selected sampling, as in ANT and SHARC.
 
 ## Licence
