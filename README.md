@@ -2,7 +2,6 @@
 
 Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 
-QCTpy is released one sampling method at a time. Every method is a standalone module with a Python function, a command-line tool, automated tests against exact results, and a worked Jupyter notebook.
 
 | Module | Status | Notebook |
 |---|---|---|
