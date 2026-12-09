@@ -1,0 +1,50 @@
+Title Card Required                                                     
+Freq      RB3LYP                                                      6-31G(d)            
+Number of atoms                            I                3
+Info1-9                                    I   N=           9
+          11          10           0           0           0         100
+           6          18        -502
+Full Title                                 C   N=           2
+Title Card Required     
+Route                                      C   N=           2
+# b3lyp/6-31g* freq     
+Charge                                     I                0
+Multiplicity                               I                1
+Number of electrons                        I               10
+Number of alpha electrons                  I                5
+Number of beta electrons                   I                5
+Number of basis functions                  I               19
+Number of independent functions            I               19
+Number of point charges in /Mol/           I                0
+Number of translation vectors              I                0
+Atomic numbers                             I   N=           3
+           8           1           1
+Nuclear charges                            R   N=           3
+  8.00000000E+00  1.00000000E+00  1.00000000E+00
+Current cartesian coordinates              R   N=           9
+  1.05548488E-18  8.32667268E-17  2.09404098E-01  1.66583600E-19  1.48149973E+00
+ -8.37616390E-01 -1.82082811E-16 -1.48149973E+00 -8.37616390E-01
+Number of symbols in /Mol/                 I                0
+Int Atom Types                             I   N=           3
+           0           0           0
+Force Field                                I                0
+Atom Types                                 C   N=           3
+                                    
+MM charges                                 R   N=           3
+  0.00000000E+00  0.00000000E+00  0.00000000E+00
+Integer atomic weights                     I   N=           3
+          16           1           1
+Real atomic weights                        R   N=           3
+  1.59949146E+01  1.00782504E+00  1.00782504E+00
+Cartesian Force Constants                  R   N=          45
+ -2.00506111E-02 -6.23779132E-16  7.35075006E-01 -5.16315493E-16 -6.51700915E-14
+  4.30722835E-01  1.00253056E-02 -4.34453040E-14  1.83214763E-14 -4.78864179E-03
+ -5.04103398E-17 -3.67537503E-01  1.99330110E-01  4.43533591E-14  3.91173778E-01
+  4.09542329E-17  2.66835436E-01 -2.15361417E-01 -2.36405852E-14 -2.33082773E-01
+  2.02192344E-01  1.00253056E-02 -4.26544226E-14 -1.78631822E-14 -5.23666376E-03
+ -9.61030045E-16 -2.16567661E-15 -4.78864179E-03  5.93889254E-16 -3.67537503E-01
+ -1.99330110E-01 -9.57723725E-16 -2.36362750E-02 -3.37526630E-02  4.37454215E-14
+  3.91173778E-01  3.68035437E-16 -2.66835436E-01 -2.15361417E-01  2.16863326E-15
+  3.37526630E-02  1.31690738E-02  2.32866604E-14  2.33082773E-01  2.02192344E-01
+Gaussian Version                           C   N=           2
+EM64L-G16RevC.01        

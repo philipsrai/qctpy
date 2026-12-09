@@ -1,0 +1,66 @@
+"""Physical constants and unit conversions (CODATA 2018).
+
+Internally QCTpy works in atomic units. Coordinates are read and written in
+Angstrom, velocities in Angstrom/fs, masses in amu and energies in kJ/mol.
+"""
+
+import numpy as np
+
+# SI CONSTANTS
+SPEED_OF_LIGHT_CM_S = 2.99792458e10
+PLANCK_J_S = 6.62607015e-34
+BOLTZMANN_J_K = 1.380649e-23
+AVOGADRO = 6.02214076e23
+AMU_KG = 1.66053906660e-27
+ELECTRON_MASS_KG = 9.1093837015e-31
+HARTREE_J = 4.3597447222071e-18
+
+# LENGTH
+BOHR_TO_ANGSTROM = 0.529177210903
+ANGSTROM_TO_BOHR = 1.0 / BOHR_TO_ANGSTROM
+
+# MASS
+AMU_TO_AU = AMU_KG / ELECTRON_MASS_KG
+AU_TO_AMU = 1.0 / AMU_TO_AU
+
+# TIME
+AU_TIME_TO_FS = 2.4188843265857e-2
+FS_TO_AU_TIME = 1.0 / AU_TIME_TO_FS
+
+# VELOCITY: BOHR PER ATOMIC TIME UNIT <-> ANGSTROM PER FEMTOSECOND
+AU_VELOCITY_TO_ANGSTROM_FS = BOHR_TO_ANGSTROM / AU_TIME_TO_FS
+ANGSTROM_FS_TO_AU_VELOCITY = 1.0 / AU_VELOCITY_TO_ANGSTROM_FS
+
+# ENERGY
+HARTREE_TO_KJMOL = HARTREE_J * AVOGADRO / 1000.0
+KJMOL_TO_HARTREE = 1.0 / HARTREE_TO_KJMOL
+HARTREE_TO_EV = 27.211386245988
+EV_TO_HARTREE = 1.0 / HARTREE_TO_EV
+HARTREE_TO_KCALMOL = HARTREE_TO_KJMOL / 4.184
+KCALMOL_TO_HARTREE = 1.0 / HARTREE_TO_KCALMOL
+HARTREE_TO_CM1 = HARTREE_J / (PLANCK_J_S * SPEED_OF_LIGHT_CM_S)
+CM1_TO_HARTREE = 1.0 / HARTREE_TO_CM1
+BOLTZMANN_HARTREE_K = BOLTZMANN_J_K / HARTREE_J
+
+# WAVENUMBER (CM^-1) -> ANGULAR FREQUENCY IN ATOMIC UNITS. WITH HBAR = 1 THIS
+# EQUALS THE QUANTUM ENERGY IN HARTREE, SO IT IS THE SAME FACTOR AS CM1_TO_HARTREE.
+CM1_TO_OMEGA_AU = 2.0 * np.pi * SPEED_OF_LIGHT_CM_S * AU_TIME_TO_FS * 1.0e-15
+
+ENERGY_UNITS = {
+    "hartree": 1.0,
+    "kjmol": KJMOL_TO_HARTREE,
+    "kcalmol": KCALMOL_TO_HARTREE,
+    "ev": EV_TO_HARTREE,
+    "cm-1": CM1_TO_HARTREE,
+}
+
+
+def to_hartree(value, unit):
+    """Convert an energy given in `unit` (see ENERGY_UNITS) to Hartree."""
+    key = unit.strip().lower().replace("/", "").replace("_", "")
+    if key == "cm1":
+        key = "cm-1"
+    if key not in ENERGY_UNITS:
+        raise ValueError(f"Unknown energy unit {unit!r}. Use one of: "
+                         + ", ".join(ENERGY_UNITS) + ".")
+    return value * ENERGY_UNITS[key]
