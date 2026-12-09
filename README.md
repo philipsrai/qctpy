@@ -7,7 +7,7 @@ QCTpy is released one sampling method at a time. Every method is a standalone mo
 | Module | Status | Notebook |
 |---|---|---|
 | Microcanonical normal-mode sampling | available | [01_microcanonical.ipynb](notebooks/01_microcanonical.ipynb) |
-| Fixed normal-mode (quantum-state-selected) sampling | planned | |
+| Fixed normal-mode (quantum-state-selected) sampling, harmonic and anharmonic | available | [02_fixed_normal_mode.ipynb](notebooks/02_fixed_normal_mode.ipynb) |
 | Thermal (quantum Boltzmann) sampling | planned | |
 | Wigner sampling | planned | |
 | Thermal rotational sampling | planned | |
@@ -32,7 +32,14 @@ From the command line, with a Gaussian `.fchk` file from a frequency calculation
 qctpy-sample microcanonical examples/water/water.fchk --energy 50 --unit kjmol -n 100 --seed 1
 ```
 
-This writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å) and velocity (Å/fs).
+Without a Gaussian calculation, give an `.xyz` file and a Python potential instead (a file defining `energy(symbols, coordinates)` that returns Hartree; the Hessian is computed numerically). Fixed normal-mode sampling then uses the anharmonic state-selected scheme, which puts every sample exactly on the requested energy on the real surface:
+
+```bash
+qctpy-sample fixed-normal-mode examples/water/water_model.xyz \
+    --potential examples/water/water_model.py --quanta 0 3 0 -n 100 --seed 1
+```
+
+Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å) and velocity (Å/fs).
 
 From Python:
 
@@ -71,3 +78,4 @@ The tests check results against exact theory, for example:
 
 - W. L. Hase and D. G. Buckowski, *Chem. Phys. Lett.* **74**, 284 (1980): microcanonical normal-mode sampling.
 - G. H. Peslherbe, H. Wang and W. L. Hase, *Adv. Chem. Phys.* **105**, 171 (1999): Monte Carlo sampling for classical trajectory simulations.
+- Y. Shu and D. G. Truhlar, *J. Phys. Chem. A* **128**, 3625 (2024), Appendix: anharmonic vibrational state-selected sampling, as in ANT and SHARC.
