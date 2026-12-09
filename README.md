@@ -71,3 +71,7 @@ The tests check results against exact theory, for example:
 
 - W. L. Hase and D. G. Buckowski, *Chem. Phys. Lett.* **74**, 284 (1980): microcanonical normal-mode sampling.
 - G. H. Peslherbe, H. Wang and W. L. Hase, *Adv. Chem. Phys.* **105**, 171 (1999): Monte Carlo sampling for classical trajectory simulations.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
