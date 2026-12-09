@@ -11,6 +11,9 @@ Examples
     qctpy-sample fixed-normal-mode water.xyz --potential water_model.py --quanta 0 2 0
     qctpy-sample thermal water.fchk --temperature 300 -n 100
     qctpy-sample wigner water.fchk -n 100
+    qctpy-sample thermal water.fchk --temperature 300 --rotational-temperature 300 -n 100
+
+Every method accepts --rotational-temperature T to add thermal rotation.
 """
 
 import argparse
@@ -26,6 +29,7 @@ from .core import potential as pot
 from .sampling.fixed_normal_mode import sample_fixed_normal_mode
 from .sampling.microcanonical import sample_microcanonical
 from .sampling.thermal import sample_thermal
+from .sampling.rotation import mean_rotational_energy, sample_rotation
 from .sampling.wigner import sample_wigner
 
 
@@ -63,6 +67,18 @@ def _print_modes(mode_data, out):
 
 
 def _write(args, system, result, method, out):
+    if args.rotational_temperature is not None:
+        # A SEPARATE RANDOM STREAM, SO ADDING ROTATION LEAVES THE VIBRATIONAL SAMPLES UNCHANGED.
+        rng = np.random.default_rng(None if args.seed is None else [args.seed, 1])
+        linear = result["modes"]["linear"]
+        result["samples"] = sample_rotation(result["samples"], system["masses"],
+                                            args.rotational_temperature, seed=rng, linear=linear)
+        sampled = np.mean([s["rotational_energy_kjmol"] for s in result["samples"]])
+        out.write(f"Rotation at {args.rotational_temperature:g} K "
+                  f"({'linear' if linear else 'non-linear'} rotor): mean energy "
+                  f"{sampled:.3f} kJ/mol, exact "
+                  f"{mean_rotational_energy(args.rotational_temperature, linear):.3f} kJ/mol\n")
+        method += f" rotation T={args.rotational_temperature:g}K"
     io.write_initial_conditions(args.output, system["symbols"], result["samples"],
                                 comment=f"method={method}")
     out.write(f"Wrote {len(result['samples'])} initial conditions to {args.output}\n")
@@ -144,6 +160,8 @@ def _common_arguments(parser):
                         help="random seed for reproducible results")
     parser.add_argument("-o", "--output", default="initial_conditions.xyz",
                         help="output file (default initial_conditions.xyz)")
+    parser.add_argument("--rotational-temperature", type=float, default=None, metavar="T",
+                        help="add thermal rotation at T kelvin (default: no rotation)")
 
 
 def build_parser():
