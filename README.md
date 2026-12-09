@@ -10,7 +10,7 @@ QCTpy is released one sampling method at a time. Every method is a standalone mo
 | Fixed normal-mode (quantum-state-selected) sampling, harmonic and anharmonic | available | [02_fixed_normal_mode.ipynb](notebooks/02_fixed_normal_mode.ipynb) |
 | Thermal (quantum-Boltzmann) sampling, harmonic and anharmonic | available | [03_thermal.ipynb](notebooks/03_thermal.ipynb) |
 | Wigner sampling, ground state and thermal | available | [04_wigner.ipynb](notebooks/04_wigner.ipynb) |
-| Thermal rotational sampling | planned | |
+| Thermal rotational sampling, added to any method | available | [05_rotation.ipynb](notebooks/05_rotation.ipynb) |
 | EBK diatomic sampling | planned | |
 | Bimolecular collisions | planned | |
 
@@ -38,6 +38,8 @@ Without a Gaussian calculation, give an `.xyz` file and a Python potential inste
 qctpy-sample fixed-normal-mode examples/water/water_model.xyz \
     --potential examples/water/water_model.py --quanta 0 3 0 -n 100 --seed 1
 ```
+
+Every method accepts `--rotational-temperature T` to add thermal rotation on top of the vibrational state.
 
 Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å) and velocity (Å/fs).
 

@@ -105,15 +105,17 @@ def write_initial_conditions(path, symbols, samples, comment=""):
     Write sampled initial conditions as a multi-frame extended .xyz file.
 
     Each atom line holds: symbol, x, y, z (Angstrom), vx, vy, vz (Angstrom/fs).
-    The comment line of each frame records the sample index and its
-    vibrational energy in kJ/mol.
+    The comment line of each frame records the sample index, its vibrational
+    energy and, if rotation was added, its rotational energy, in kJ/mol.
     """
     with open(path, "w") as f:
         for i, sample in enumerate(samples):
             f.write(f"{len(symbols)}\n")
             e_vib = sample.get("vibrational_energy_kjmol", float("nan"))
+            e_rot = sample.get("rotational_energy_kjmol")
+            rot = f"E_rot_kJmol={e_rot:.6f} " if e_rot is not None else ""
             f.write(f'Properties=species:S:1:pos:R:3:vel:R:3 sample={i} '
-                    f'E_vib_kJmol={e_vib:.6f} {comment}'.rstrip() + "\n")
+                    f'E_vib_kJmol={e_vib:.6f} {rot}{comment}'.rstrip() + "\n")
             for s, r, v in zip(symbols, sample["coordinates"], sample["velocities"]):
                 f.write(f"{s:<3s} {r[0]:16.10f} {r[1]:16.10f} {r[2]:16.10f} "
                         f"{v[0]:16.10f} {v[1]:16.10f} {v[2]:16.10f}\n")
