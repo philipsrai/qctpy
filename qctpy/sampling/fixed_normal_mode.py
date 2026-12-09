@@ -112,6 +112,30 @@ def _state_selected(energies, indices, mode_data, equilibrium, masses, symbols, 
     return x * c.BOHR_TO_ANGSTROM, v * c.AU_VELOCITY_TO_ANGSTROM_FS, n_shrinks
 
 
+def place_on_energies(energies, indices, mode_data, coordinates, masses, rng,
+                      potential=None, symbols=None):
+    """
+    One sample with energy energies[j] in mode indices[j]: harmonic if `potential`
+    is None, otherwise anharmonic state-selected.
+
+    Returns (coordinates Å, velocities Å/fs, extra) where extra holds, for the
+    anharmonic scheme, energy_on_surface_kjmol and n_shrinks.
+    """
+    if potential is None:
+        mu = mode_data["reduced_masses"]
+        phases = [ps.sample_mode_phase(e, mode_data["frequencies_cm1"][k], mu[k], rng)
+                  for e, k in zip(energies, indices)]
+        q, p = np.array(phases).T
+        xyz, vel = ps.modes_to_cartesian(q, p, indices, mode_data, coordinates)
+        return xyz, vel, {}
+    xyz, vel, n_shrinks = _state_selected(energies, indices, mode_data, coordinates,
+                                          masses, symbols, potential, rng)
+    e_surface = (float(potential(symbols, xyz)) - float(potential(symbols, coordinates))
+                 + ps.kinetic_energy(masses, vel))
+    return xyz, vel, {"energy_on_surface_kjmol": e_surface * c.HARTREE_TO_KJMOL,
+                      "n_shrinks": n_shrinks}
+
+
 def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, seed=None,
                              include_zero_point=True, potential=None, symbols=None, linear=None):
     """
@@ -146,26 +170,14 @@ def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, 
     mode_data = nm.compute_normal_modes(coordinates, masses, hessian, linear=linear)
     indices = ps.real_mode_indices(mode_data["frequencies_cm1"])
     freqs = mode_data["frequencies_cm1"][indices]
-    mu = mode_data["reduced_masses"]
     n_k = parse_quanta(quanta, len(indices))
     energies = quanta_to_energies(n_k, freqs, include_zero_point)
     e_total = float(energies.sum())
 
     samples = []
     for _ in range(int(n_samples)):
-        if potential is None:
-            phases = [ps.sample_mode_phase(e, mode_data["frequencies_cm1"][k], mu[k], rng)
-                      for e, k in zip(energies, indices)]
-            q, p = np.array(phases).T
-            xyz, vel = ps.modes_to_cartesian(q, p, indices, mode_data, coordinates)
-            extra = {}
-        else:
-            xyz, vel, n_shrinks = _state_selected(energies, indices, mode_data, coordinates,
-                                                  masses, symbols, potential, rng)
-            e_surface = (float(potential(symbols, xyz)) - float(potential(symbols, coordinates))
-                         + ps.kinetic_energy(masses, vel))
-            extra = {"energy_on_surface_kjmol": e_surface * c.HARTREE_TO_KJMOL,
-                     "n_shrinks": n_shrinks}
+        xyz, vel, extra = place_on_energies(energies, indices, mode_data, coordinates, masses,
+                                            rng, potential=potential, symbols=symbols)
         samples.append({"coordinates": xyz, "velocities": vel,
                         "mode_energies_kjmol": energies * c.HARTREE_TO_KJMOL,
                         "vibrational_energy_kjmol": e_total * c.HARTREE_TO_KJMOL, **extra})
