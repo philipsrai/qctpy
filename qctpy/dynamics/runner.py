@@ -1,0 +1,123 @@
+"""Running ensembles of trajectories, in parallel, with files on disk.
+
+Each trajectory runs in its own worker process, which builds its own force field.
+For an external program this gives every running trajectory its own scratch
+directory, so simultaneous jobs never share files.
+"""
+
+import os
+import re
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+from ..core import constants as c
+from ..core import io
+from .forces import force_field_from_file
+from .verlet import propagate
+
+_CRITERION = re.compile(r"^\s*(\d+)\s*-\s*(\d+)\s*([<>])\s*([0-9.eE+-]+)\s*$")
+
+
+def parse_stop(text):
+    """
+    A stop condition from text such as "1-3 > 6.0": the distance between atoms 1
+    and 3 (numbered from 1) exceeds 6.0 Angstrom. Several conditions may be joined
+    with commas; the trajectory stops at the first that holds.
+    """
+    if not text:
+        return None
+    criteria = []
+    for part in text.split(","):
+        match = _CRITERION.match(part)
+        if match is None:
+            raise ValueError(f"Cannot read the stop condition {part!r}. Use e.g. '1-3 > 6.0'.")
+        i, j, sign, value = int(match[1]) - 1, int(match[2]) - 1, match[3], float(match[4])
+        if i < 0 or j < 0 or i == j:
+            raise ValueError(f"Atoms in {part!r} must be two different numbers from 1 upwards.")
+        criteria.append((i, j, sign, value, part.strip()))
+
+    def stop(time_fs, coordinates):
+        for i, j, sign, value, label in criteria:
+            d = float(np.linalg.norm(coordinates[i] - coordinates[j]))
+            if (sign == ">" and d > value) or (sign == "<" and d < value):
+                return label
+        return None
+    return stop
+
+
+def write_trajectory(path, symbols, traj, save_every):
+    """Multi-frame .xyz file of the saved frames, with time and energies in each comment line."""
+    with open(path, "w") as f:
+        for k, x in enumerate(traj.coordinates):
+            step = min(k * save_every, len(traj.time_fs) - 1)
+            f.write(f"{len(symbols)}\n")
+            f.write(f"t_fs={traj.time_fs[step]:.4f} E_pot_Eh={traj.potential[step]:.10f} "
+                    f"E_kin_Eh={traj.kinetic[step]:.10f}\n")
+            for s, r in zip(symbols, x):
+                f.write(f"{s:<3s} {r[0]:16.10f} {r[1]:16.10f} {r[2]:16.10f}\n")
+
+
+def write_energies(path, traj):
+    """Time (fs) and potential, kinetic and total energy (Hartree) at every step."""
+    total = traj.total
+    with open(path, "w") as f:
+        f.write("# time_fs  E_pot_Eh  E_kin_Eh  E_total_Eh\n")
+        for t, ep, ek, et in zip(traj.time_fs, traj.potential, traj.kinetic, total):
+            f.write(f"{t:12.4f} {ep:20.12f} {ek:20.12f} {et:20.12f}\n")
+
+
+def _run_one(job):
+    """Worker: one trajectory from one initial condition; writes its files and returns a summary."""
+    index, symbols, masses, state, settings = job
+    force_field = force_field_from_file(settings["potential"], symbols)
+    stop = parse_stop(settings.get("stop"))
+    traj = propagate(masses, state["coordinates"], state["velocities"], force_field,
+                     settings["dt_fs"], settings["n_steps"], stop=stop,
+                     save_every=settings["save_every"])
+    name = os.path.join(settings["output"], f"traj_{index:05d}")
+    write_trajectory(name + ".xyz", symbols, traj, settings["save_every"])
+    write_energies(name + "_energies.dat", traj)
+    return {"index": index, "time_fs": traj.time_fs[-1], "stopped_by": traj.stopped_by,
+            "drift_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
+
+
+def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=None,
+                 save_every=10, workers=1, first=0, count=None):
+    """
+    Propagate the trajectories of an initial-conditions file.
+
+    initial_conditions   file written by qctpy-sample
+    potential            Python file with energy() and optionally gradient()
+    output               directory for traj_NNNNN.xyz, traj_NNNNN_energies.dat, summary.dat
+    first, count         which initial conditions to run (default: all)
+    workers              number of trajectories run at the same time
+    Returns the list of per-trajectory summaries, also written to output/summary.dat.
+    """
+    symbols, states = io.read_initial_conditions(initial_conditions)
+    states = states[first:first + count if count is not None else None]
+    os.makedirs(output, exist_ok=True)
+    parse_stop(stop)
+    settings = {"potential": os.path.abspath(potential), "dt_fs": float(dt_fs),
+                "n_steps": int(n_steps), "output": output, "stop": stop,
+                "save_every": int(save_every)}
+    jobs = []
+    for k, state in enumerate(states):
+        masses = state.get("masses")
+        if masses is None:
+            from ..core import elements as el
+            masses = np.array([el.mass_of(s) for s in symbols])
+        jobs.append((first + k, symbols, masses, state, settings))
+
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_run_one, jobs))
+    else:
+        results = [_run_one(job) for job in jobs]
+
+    with open(os.path.join(output, "summary.dat"), "w") as f:
+        f.write("# trajectory  final_time_fs  energy_drift_kJmol  stopped_by\n")
+        for r in results:
+            f.write(f"{r['index']:6d} {r['time_fs']:14.4f} {r['drift_kjmol']:16.6e}  "
+                    f"{r['stopped_by'] or '-'}\n")
+    return results
