@@ -13,6 +13,12 @@ Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 | EBK (semiclassical) rovibrational sampling of diatomics | available | [06_ebk_diatomic.ipynb](notebooks/06_ebk_diatomic.ipynb) |
 | Bimolecular collisions from any two sampled reactants | available | [07_bimolecular.ipynb](notebooks/07_bimolecular.ipynb) |
 
+| Dynamics | Status | Notebook |
+|---|---|---|
+| Velocity Verlet trajectories and parallel ensembles (`qctpy-dynamics`) | available | [08_dynamics.ipynb](notebooks/08_dynamics.ipynb) |
+| Electronic-structure programs (Gaussian 16, ...) | next | |
+| iLP-ZPE zero-point-energy leakage correction | planned | |
+
 ## Install
 
 ```bash
@@ -52,7 +58,14 @@ qctpy-sample bimolecular --reactant-a examples/collision/h.xyz --reactant-b hf_s
     --separation 8 --b-max 3 --temperature 300 -n 1000 -o collisions.xyz
 ```
 
-Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å), velocity (Å/fs) and mass (amu).
+To propagate the initial conditions (here 8 trajectories at a time):
+
+```bash
+qctpy-dynamics initial_conditions.xyz --potential examples/water/water_model.py \
+    --dt 0.1 --steps 2000 --workers 8 -o water_run
+```
+
+Each sampling command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å), velocity (Å/fs) and mass (amu).
 
 From Python:
 
