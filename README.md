@@ -11,7 +11,7 @@ QCTpy is released one sampling method at a time. Every method is a standalone mo
 | Thermal (quantum-Boltzmann) sampling, harmonic and anharmonic | available | [03_thermal.ipynb](notebooks/03_thermal.ipynb) |
 | Wigner sampling, ground state and thermal | available | [04_wigner.ipynb](notebooks/04_wigner.ipynb) |
 | Thermal rotational sampling, added to any method | available | [05_rotation.ipynb](notebooks/05_rotation.ipynb) |
-| EBK diatomic sampling | planned | |
+| EBK (semiclassical) rovibrational sampling of diatomics | available | [06_ebk_diatomic.ipynb](notebooks/06_ebk_diatomic.ipynb) |
 | Bimolecular collisions | planned | |
 
 ## Install
@@ -39,7 +39,11 @@ qctpy-sample fixed-normal-mode examples/water/water_model.xyz \
     --potential examples/water/water_model.py --quanta 0 3 0 -n 100 --seed 1
 ```
 
-Every method accepts `--rotational-temperature T` to add thermal rotation on top of the vibrational state.
+Every normal-mode method accepts `--rotational-temperature T` to add thermal rotation on top of the vibrational state. For a diatomic in a chosen state (v, J) on an anharmonic curve:
+
+```bash
+qctpy-sample ebk-diatomic examples/hf/hf.xyz --morse 590 0.9168 2.2266 --v 2 --J 5 -n 100 --seed 1
+```
 
 Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å) and velocity (Å/fs).
 
@@ -82,6 +86,7 @@ The tests check results against exact theory, for example:
 - G. H. Peslherbe, H. Wang and W. L. Hase, *Adv. Chem. Phys.* **105**, 171 (1999): Monte Carlo sampling for classical trajectory simulations.
 - W. L. Hase, "Classical trajectory simulations: initial conditions", in *Encyclopedia of Computational Chemistry*, Vol. 1, p. 402 (Wiley, 1998): thermal normal-mode sampling as in VENUS.
 - E. Wigner, *Phys. Rev.* **40**, 749 (1932); M. Hillery, R. F. O'Connell, M. O. Scully and E. P. Wigner, *Phys. Rep.* **106**, 121 (1984): the Wigner distribution.
+- R. N. Porter, L. M. Raff and W. H. Miller, *J. Chem. Phys.* **63**, 2214 (1975): quasiclassical selection of initial rovibrational states of a diatomic, as used in VENUS.
 - Y. Shu and D. G. Truhlar, *J. Phys. Chem. A* **128**, 3625 (2024), Appendix: anharmonic vibrational state-selected sampling, as in ANT and SHARC.
 
 ## Licence

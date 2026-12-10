@@ -12,8 +12,9 @@ Examples
     qctpy-sample thermal water.fchk --temperature 300 -n 100
     qctpy-sample wigner water.fchk -n 100
     qctpy-sample thermal water.fchk --temperature 300 --rotational-temperature 300 -n 100
+    qctpy-sample ebk-diatomic hf.xyz --morse 590 0.9168 2.2266 --v 2 --J 5 -n 100
 
-Every method accepts --rotational-temperature T to add thermal rotation.
+Every normal-mode method accepts --rotational-temperature T to add thermal rotation.
 """
 
 import argparse
@@ -26,6 +27,7 @@ from .core import elements as el
 from .core import io
 from .core import normal_modes as nm
 from .core import potential as pot
+from .sampling import ebk_diatomic
 from .sampling.fixed_normal_mode import sample_fixed_normal_mode
 from .sampling.microcanonical import sample_microcanonical
 from .sampling.thermal import sample_thermal
@@ -150,6 +152,30 @@ def _run_wigner(args, out):
     _write(args, system, result, f"wigner T={args.temperature:g}K", out)
 
 
+def _run_ebk_diatomic(args, out):
+    symbols, coordinates = io.read_xyz(args.input)
+    if len(symbols) != 2:
+        raise SystemExit("ebk-diatomic needs an .xyz file with exactly two atoms.")
+    if (args.morse is None) == (args.potential is None):
+        raise SystemExit("Give exactly one of --morse D_E R_E A or --potential FILE.py.")
+    if args.morse is not None:
+        curve = ebk_diatomic.morse(*args.morse)
+    else:
+        curve = ebk_diatomic.curve_from_potential(pot.load_potential(args.potential), symbols)
+    r0 = float(np.linalg.norm(coordinates[1] - coordinates[0]))
+    result = ebk_diatomic.sample_ebk_diatomic(symbols, args.v, args.J, curve,
+                                              n_samples=args.n_samples, seed=args.seed,
+                                              r_guess_angstrom=r0)
+    out.write(f"{symbols[0]}{symbols[1]}: r_e = {result['r_e_angstrom']:.5f} A, harmonic "
+              f"frequency {result['harmonic_frequency_cm1']:.2f} cm^-1, reduced mass "
+              f"{result['reduced_mass_amu']:.5f} amu\n")
+    out.write(f"State v = {args.v:g}, J = {args.J:g}: EBK energy {result['energy_kjmol']:.4f} kJ/mol "
+              f"above the minimum, turning points {result['r_inner_angstrom']:.4f} to "
+              f"{result['r_outer_angstrom']:.4f} A, |L| = {result['angular_momentum']:.4f} hbar\n")
+    args.rotational_temperature = None
+    _write(args, {"symbols": symbols}, result, f"ebk-diatomic v={args.v:g} J={args.J:g}", out)
+
+
 def _common_arguments(parser):
     parser.add_argument("input", help="Gaussian .fchk file, or .xyz file with --potential")
     parser.add_argument("--potential", metavar="FILE.py",
@@ -206,6 +232,22 @@ def build_parser():
     wigner.add_argument("--temperature", type=float, default=0.0,
                         help="temperature in K (default 0: vibrational ground state)")
     wigner.set_defaults(run=_run_wigner)
+
+    ebk = sub.add_parser("ebk-diatomic",
+                         help="semiclassical (EBK) rovibrational state of a diatomic")
+    ebk.add_argument("input", help=".xyz file with the two atoms near their bond length")
+    ebk.add_argument("--v", type=float, required=True, help="vibrational quantum number")
+    ebk.add_argument("--J", type=float, default=0.0, help="rotational quantum number (default 0)")
+    ebk.add_argument("--morse", type=float, nargs=3, metavar=("D_E", "R_E", "A"),
+                     help="Morse curve: D_e in kJ/mol, r_e in Angstrom, a in 1/Angstrom")
+    ebk.add_argument("--potential", metavar="FILE.py",
+                     help="Python file defining energy(symbols, coordinates) in Hartree")
+    ebk.add_argument("-n", "--n-samples", type=int, default=1,
+                     help="number of initial conditions (default 1)")
+    ebk.add_argument("--seed", type=int, default=None, help="random seed")
+    ebk.add_argument("-o", "--output", default="initial_conditions.xyz",
+                     help="output file (default initial_conditions.xyz)")
+    ebk.set_defaults(run=_run_ebk_diatomic)
     return parser
 
 
