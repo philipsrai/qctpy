@@ -12,7 +12,9 @@ Examples
     qctpy-sample thermal water.fchk --temperature 300 -n 100
     qctpy-sample wigner water.fchk -n 100
     qctpy-sample thermal water.fchk --temperature 300 --rotational-temperature 300 -n 100
-    qctpy-sample ebk-diatomic hf.xyz --morse 590 0.9168 2.2266 --v 2 --J 5 -n 100
+    qctpy-sample ebk-diatomic hf.xyz --morse 590 0.9168 2.2266 --v 2 --J 5 -n 100 -o hf_states.xyz
+    qctpy-sample bimolecular --reactant-a h.xyz --reactant-b hf_states.xyz \
+        --separation 8 --b-max 3 --energy 20 -n 100
 
 Every normal-mode method accepts --rotational-temperature T to add thermal rotation.
 """
@@ -28,6 +30,7 @@ from .core import io
 from .core import normal_modes as nm
 from .core import potential as pot
 from .sampling import ebk_diatomic
+from .sampling.bimolecular import sample_bimolecular
 from .sampling.fixed_normal_mode import sample_fixed_normal_mode
 from .sampling.microcanonical import sample_microcanonical
 from .sampling.thermal import sample_thermal
@@ -82,7 +85,7 @@ def _write(args, system, result, method, out):
                   f"{mean_rotational_energy(args.rotational_temperature, linear):.3f} kJ/mol\n")
         method += f" rotation T={args.rotational_temperature:g}K"
     io.write_initial_conditions(args.output, system["symbols"], result["samples"],
-                                comment=f"method={method}")
+                                comment=f"method={method}", masses=system.get("masses"))
     out.write(f"Wrote {len(result['samples'])} initial conditions to {args.output}\n")
 
 
@@ -173,7 +176,42 @@ def _run_ebk_diatomic(args, out):
               f"above the minimum, turning points {result['r_inner_angstrom']:.4f} to "
               f"{result['r_outer_angstrom']:.4f} A, |L| = {result['angular_momentum']:.4f} hbar\n")
     args.rotational_temperature = None
-    _write(args, {"symbols": symbols}, result, f"ebk-diatomic v={args.v:g} J={args.J:g}", out)
+    masses = np.array([el.mass_of(s) for s in symbols])
+    _write(args, {"symbols": symbols, "masses": masses}, result,
+           f"ebk-diatomic v={args.v:g} J={args.J:g}", out)
+
+
+def _load_reactant(path):
+    """Symbols, masses and the list of states in an initial-conditions or plain .xyz file."""
+    symbols, states = io.read_initial_conditions(path)
+    masses = states[0].get("masses")
+    if masses is None:
+        masses = np.array([el.mass_of(s) for s in symbols])
+    return symbols, masses, states
+
+
+def _run_bimolecular(args, out):
+    sym_a, m_a, states_a = _load_reactant(args.reactant_a)
+    sym_b, m_b, states_b = _load_reactant(args.reactant_b)
+    result = sample_bimolecular(states_a, states_b, m_a, m_b, args.separation,
+                                n_samples=args.n_samples, b_max=args.b_max,
+                                impact_parameter=args.b, energy=args.energy, unit=args.unit,
+                                temperature=args.temperature, seed=args.seed)
+    b = np.array([s["impact_parameter_angstrom"] for s in result["samples"]])
+    e = np.array([s["collision_energy_kjmol"] for s in result["samples"]])
+    out.write(f"Reactant A: {''.join(sym_a)} ({len(states_a)} state(s)), "
+              f"reactant B: {''.join(sym_b)} ({len(states_b)} state(s))\n")
+    out.write(f"Reduced mass {result['reduced_mass_amu']:.5f} amu, separation "
+              f"{args.separation:g} A\n")
+    out.write(f"Impact parameter: mean {b.mean():.4f} A"
+              + (f" (expected 2/3 b_max = {2 * args.b_max / 3:.4f})" if args.b_max is not None else "")
+              + "\n")
+    out.write(f"Collision energy: mean {e.mean():.4f} kJ/mol"
+              + (f" (expected 2 kT = {2 * c.BOLTZMANN_HARTREE_K * args.temperature * c.HARTREE_TO_KJMOL:.4f})"
+                 if args.temperature is not None else "") + "\n")
+    io.write_initial_conditions(args.output, sym_a + sym_b, result["samples"],
+                                comment="method=bimolecular", masses=np.concatenate([m_a, m_b]))
+    out.write(f"Wrote {len(result['samples'])} initial conditions to {args.output}\n")
 
 
 def _common_arguments(parser):
@@ -248,6 +286,29 @@ def build_parser():
     ebk.add_argument("-o", "--output", default="initial_conditions.xyz",
                      help="output file (default initial_conditions.xyz)")
     ebk.set_defaults(run=_run_ebk_diatomic)
+
+    bim = sub.add_parser("bimolecular", help="collision of two separately sampled reactants")
+    bim.add_argument("--reactant-a", required=True, metavar="FILE",
+                     help="initial conditions of reactant A (output of qctpy-sample), "
+                          "or a plain .xyz file for an atom or a molecule at rest")
+    bim.add_argument("--reactant-b", required=True, metavar="FILE", help="the same for reactant B")
+    bim.add_argument("--separation", type=float, required=True,
+                     help="initial centre-of-mass distance, Angstrom")
+    impact = bim.add_mutually_exclusive_group(required=True)
+    impact.add_argument("--b-max", type=float, help="sample b uniformly over a disc of this radius, Angstrom")
+    impact.add_argument("--b", type=float, help="fixed impact parameter, Angstrom")
+    collision = bim.add_mutually_exclusive_group(required=True)
+    collision.add_argument("--energy", type=float, help="fixed relative collision energy")
+    collision.add_argument("--temperature", type=float,
+                           help="flux-weighted thermal collision energies at this temperature, K")
+    bim.add_argument("--unit", default="kjmol",
+                     help="unit of --energy: kjmol (default), kcalmol, ev, cm-1, hartree")
+    bim.add_argument("-n", "--n-samples", type=int, default=1,
+                     help="number of collisions (default 1)")
+    bim.add_argument("--seed", type=int, default=None, help="random seed")
+    bim.add_argument("-o", "--output", default="initial_conditions.xyz",
+                     help="output file (default initial_conditions.xyz)")
+    bim.set_defaults(run=_run_bimolecular)
     return parser
 
 

@@ -32,6 +32,7 @@ from numpy.polynomial.legendre import leggauss
 
 from ..core import constants as c
 from ..core import elements as el
+from ..core.phase_space import random_rotation
 
 # CURVE HANDLING
 
@@ -206,15 +207,6 @@ def solve_ebk(curve, mu, v, j, r_guess, tol=1e-10):
 
 
 # SAMPLING
-
-
-def random_rotation(rng):
-    """Uniformly random 3 x 3 rotation matrix (QR of a Gaussian matrix, sign-fixed)."""
-    q, r = np.linalg.qr(rng.normal(size=(3, 3)))
-    q = q * np.sign(np.diag(r))
-    if np.linalg.det(q) < 0:
-        q[:, 0] = -q[:, 0]
-    return q
 
 
 def _acceptance_weight(state):

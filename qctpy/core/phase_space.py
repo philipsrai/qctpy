@@ -101,3 +101,12 @@ def normal_coordinates(coordinates, velocities, equilibrium, masses, mode_data):
         q.append(np.sum(m * dx * u) / mu)
         p.append(np.sum(m * v * u))
     return np.array(q), np.array(p)
+
+
+def random_rotation(rng):
+    """Uniformly random 3 x 3 rotation matrix (QR of a Gaussian matrix, sign-fixed)."""
+    q, r = np.linalg.qr(rng.normal(size=(3, 3)))
+    q = q * np.sign(np.diag(r))
+    if np.linalg.det(q) < 0:
+        q[:, 0] = -q[:, 0]
+    return q

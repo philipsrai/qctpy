@@ -11,7 +11,7 @@ Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 | Wigner sampling, ground state and thermal | available | [04_wigner.ipynb](notebooks/04_wigner.ipynb) |
 | Thermal rotational sampling, added to any method | available | [05_rotation.ipynb](notebooks/05_rotation.ipynb) |
 | EBK (semiclassical) rovibrational sampling of diatomics | available | [06_ebk_diatomic.ipynb](notebooks/06_ebk_diatomic.ipynb) |
-| Bimolecular collisions | planned | |
+| Bimolecular collisions from any two sampled reactants | available | [07_bimolecular.ipynb](notebooks/07_bimolecular.ipynb) |
 
 ## Install
 
@@ -44,7 +44,15 @@ Every normal-mode method accepts `--rotational-temperature T` to add thermal rot
 qctpy-sample ebk-diatomic examples/hf/hf.xyz --morse 590 0.9168 2.2266 --v 2 --J 5 -n 100 --seed 1
 ```
 
-Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å) and velocity (Å/fs).
+To set up collisions, sample each reactant on its own and combine the files (a plain `.xyz` file is an atom or a molecule at rest):
+
+```bash
+qctpy-sample ebk-diatomic examples/hf/hf.xyz --morse 590 0.9168 2.2266 --v 1 --J 3 -n 1000 -o hf_states.xyz
+qctpy-sample bimolecular --reactant-a examples/collision/h.xyz --reactant-b hf_states.xyz \
+    --separation 8 --b-max 3 --temperature 300 -n 1000 -o collisions.xyz
+```
+
+Each command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å), velocity (Å/fs) and mass (amu).
 
 From Python:
 
@@ -64,7 +72,7 @@ first = result["samples"][0]        # coordinates (Å), velocities (Å/fs), mode
 |---|---|
 | Coordinates | Å |
 | Velocities | Å/fs |
-| Masses | amu (isotope masses; read from the `.fchk` file when available) |
+| Masses | amu (isotope masses; read from the `.fchk` file when available, and carried in every output file) |
 | Energies | kJ/mol by default; kcal/mol, eV, cm⁻¹ and Hartree accepted |
 | Hessian | Hartree/Bohr² |
 
