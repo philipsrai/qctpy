@@ -42,10 +42,11 @@ def main(argv=None, out=sys.stdout):
     results = run_ensemble(args.initial_conditions, args.potential, args.dt, args.steps,
                            args.output, stop=args.stop, save_every=args.save_every,
                            workers=args.workers, first=args.first, count=args.count)
-    drift = np.array([r["drift_kjmol"] for r in results])
+    deviation = np.array([r["max_deviation_kjmol"] for r in results])
     stopped = sum(r["stopped_by"] is not None for r in results)
     out.write(f"Ran {len(results)} trajectories; {stopped} met the stop condition.\n")
-    out.write(f"Energy drift: median {np.median(drift):.2e}, largest {drift.max():.2e} kJ/mol\n")
+    out.write(f"Largest |E(t) - E(0)| per trajectory: median {np.median(deviation):.2e}, "
+              f"worst {deviation.max():.2e} kJ/mol\n")
     out.write(f"Files written to {args.output}/ (summary.dat, traj_*.xyz, traj_*_energies.dat)\n")
     return 0
 

@@ -58,13 +58,19 @@ def write_trajectory(path, symbols, traj, save_every):
                 f.write(f"{s:<3s} {r[0]:16.10f} {r[1]:16.10f} {r[2]:16.10f}\n")
 
 
+ENERGY_HEADER = "# time_fs  E_pot_Eh  E_kin_Eh  E_total_Eh\n"
+
+
+def _energy_line(t, e_pot, e_kin):
+    return f"{t:12.4f} {e_pot:20.12f} {e_kin:20.12f} {e_pot + e_kin:20.12f}\n"
+
+
 def write_energies(path, traj):
     """Time (fs) and potential, kinetic and total energy (Hartree) at every step."""
-    total = traj.total
     with open(path, "w") as f:
-        f.write("# time_fs  E_pot_Eh  E_kin_Eh  E_total_Eh\n")
-        for t, ep, ek, et in zip(traj.time_fs, traj.potential, traj.kinetic, total):
-            f.write(f"{t:12.4f} {ep:20.12f} {ek:20.12f} {et:20.12f}\n")
+        f.write(ENERGY_HEADER)
+        for t, ep, ek in zip(traj.time_fs, traj.potential, traj.kinetic):
+            f.write(_energy_line(t, ep, ek))
 
 
 def _run_one(job):
@@ -72,14 +78,17 @@ def _run_one(job):
     index, symbols, masses, state, settings = job
     force_field = force_field_from_file(settings["potential"], symbols)
     stop = parse_stop(settings.get("stop"))
-    traj = propagate(masses, state["coordinates"], state["velocities"], force_field,
-                     settings["dt_fs"], settings["n_steps"], stop=stop,
-                     save_every=settings["save_every"])
     name = os.path.join(settings["output"], f"traj_{index:05d}")
+    # THE ENERGY FILE IS WRITTEN LINE BY LINE AS THE TRAJECTORY RUNS, SO PROGRESS CAN BE FOLLOWED.
+    with open(name + "_energies.dat", "w", buffering=1) as live:
+        live.write(ENERGY_HEADER)
+        traj = propagate(masses, state["coordinates"], state["velocities"], force_field,
+                         settings["dt_fs"], settings["n_steps"], stop=stop,
+                         save_every=settings["save_every"],
+                         reporter=lambda t, ep, ek: live.write(_energy_line(t, ep, ek)))
     write_trajectory(name + ".xyz", symbols, traj, settings["save_every"])
-    write_energies(name + "_energies.dat", traj)
     return {"index": index, "time_fs": traj.time_fs[-1], "stopped_by": traj.stopped_by,
-            "drift_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
+            "max_deviation_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
 
 
 def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=None,
@@ -116,8 +125,8 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
         results = [_run_one(job) for job in jobs]
 
     with open(os.path.join(output, "summary.dat"), "w") as f:
-        f.write("# trajectory  final_time_fs  energy_drift_kJmol  stopped_by\n")
+        f.write("# trajectory  final_time_fs  largest_energy_deviation_kJmol  stopped_by\n")
         for r in results:
-            f.write(f"{r['index']:6d} {r['time_fs']:14.4f} {r['drift_kjmol']:16.6e}  "
+            f.write(f"{r['index']:6d} {r['time_fs']:14.4f} {r['max_deviation_kjmol']:16.6e}  "
                     f"{r['stopped_by'] or '-'}\n")
     return results

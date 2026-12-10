@@ -43,7 +43,7 @@ def _kinetic(masses_au, v_au):
 
 
 def propagate(masses, coordinates, velocities, force_field, dt_fs, n_steps,
-              callback=None, stop=None, save_every=1):
+              callback=None, stop=None, save_every=1, reporter=None):
     """
     Run one trajectory with velocity Verlet.
 
@@ -58,6 +58,8 @@ def propagate(masses, coordinates, velocities, force_field, dt_fs, n_steps,
                       or (coordinates, velocities), possibly modified
         stop          optional f(time_fs, coordinates) -> reason string to stop, else None
         save_every    keep every n-th frame (energies are kept at every step)
+        reporter      optional f(time_fs, potential, kinetic) called at every step,
+                      including t = 0, e.g. to write progress to a file as it runs
 
     Returns a Trajectory.
     """
@@ -74,6 +76,8 @@ def propagate(masses, coordinates, velocities, force_field, dt_fs, n_steps,
         traj.time_fs.append(t_fs)
         traj.potential.append(energy)
         traj.kinetic.append(_kinetic(m, v))
+        if reporter is not None:
+            reporter(t_fs, energy, traj.kinetic[-1])
         if step % save_every == 0:
             traj.coordinates.append(x * c.BOHR_TO_ANGSTROM)
             traj.velocities.append(v * c.AU_VELOCITY_TO_ANGSTROM_FS)

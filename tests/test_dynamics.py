@@ -142,3 +142,17 @@ def test_command_line(tmp_path, initial_conditions):
     assert "Ran 2 trajectories" in log.getvalue()
     assert (tmp_path / "run" / "traj_00001.xyz").exists()
     assert (tmp_path / "run" / "traj_00002.xyz").exists()
+
+
+def test_energy_file_is_written_while_the_trajectory_runs(tmp_path, initial_conditions):
+    # A REPORTER SEES EVERY STEP AS IT HAPPENS; THE RUNNER USES IT TO WRITE THE FILE LIVE.
+    lines = []
+    ff = force_field_from_file(DATA / "harmonic_bond.py", ["H", "H"])
+    traj = propagate(M_H2, stretched_bond(), np.zeros((2, 3)), ff, 0.1, 25,
+                     reporter=lambda t, ep, ek: lines.append((t, ep, ek)))
+    assert len(lines) == 26
+    assert [x[0] for x in lines] == pytest.approx(traj.time_fs)
+    run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 30, tmp_path / "live")
+    data = np.loadtxt(tmp_path / "live" / "traj_00000_energies.dat")
+    assert data.shape == (31, 4)
+    assert "largest_energy_deviation_kJmol" in (tmp_path / "live" / "summary.dat").read_text()
