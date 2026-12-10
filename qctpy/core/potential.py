@@ -21,14 +21,20 @@ import numpy as np
 from . import constants as c
 
 
-def load_potential(path, function="energy"):
-    """Import `function` from the Python file at `path`."""
+def load_module(path):
+    """Import the Python file at `path` as a fresh module."""
     path = pathlib.Path(path)
     spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot import a potential from {path}.")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def load_potential(path, function="energy"):
+    """Import `function` from the Python file at `path`."""
+    module = load_module(path)
     if not hasattr(module, function):
         raise AttributeError(f"{path} defines no function named {function!r}.")
     return getattr(module, function)

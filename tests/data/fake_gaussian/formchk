@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Stand-in for formchk in tests: turns the fake checkpoint into .fchk fields."""
+import json
+import pathlib
+import sys
+
+data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+out = ["Title Card Required", f"Total Energy                               R     {data['energy']: .15E}"]
+if data["gradient"] is not None:
+    g = data["gradient"]
+    out.append(f"Cartesian Gradient                         R   N=          {len(g)}")
+    for i in range(0, len(g), 5):
+        out.append("".join(f"{v: 16.8E}" for v in g[i:i + 5]))
+pathlib.Path(sys.argv[2]).write_text("\n".join(out) + "\n")
