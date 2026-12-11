@@ -74,6 +74,20 @@ def write_energies(path, traj):
             f.write(_energy_line(t, ep, ek))
 
 
+def write_zpe_events(path, events):
+    """One line per checkpoint of the ZPE correction: bond, averaged energy, deficit, outcome."""
+    k = c.HARTREE_TO_KJMOL
+    with open(path, "w") as f:
+        f.write("# time_fs  bond  average_bond_KE_kJmol  deficit_kJmol  applied  "
+                "bond_gain_kJmol  final_cost  note\n")
+        for e in events:
+            gain = f"{e['gain'] * k:14.6f}" if "gain" in e else f"{'-':>14s}"
+            cost = f"{e['cost']:12.3e}" if "cost" in e else f"{'-':>12s}"
+            f.write(f"{e['time_fs']:10.3f} {e['bond']:4d} {e['average'] * k:14.6f} "
+                    f"{e['deficit'] * k:14.6f} {'yes' if e['applied'] else 'no':>4s} {gain} {cost}  "
+                    f"{e.get('reason', '-')}\n")
+
+
 def _done_path(output, index):
     return os.path.join(output, f"traj_{index:05d}_done.json")
 
@@ -88,16 +102,30 @@ def _run_one(job):
     force_field = force_field_from_file(settings["potential"], symbols)
     stop = parse_stop(settings.get("stop"))
     name = os.path.join(settings["output"], f"traj_{index:05d}")
+    corrector = None
+    if settings.get("ilpzpe"):
+        from ..zpe.ilpzpe import ILPZPE
+        options = dict(settings["ilpzpe"])
+        base_seed = options.pop("seed", None)
+        # ONE RANDOM STREAM PER TRAJECTORY, REPRODUCIBLE FROM THE BASE SEED AND THE INDEX.
+        seed = None if base_seed is None else np.random.default_rng([base_seed, index])
+        corrector = ILPZPE(masses, dt_fs=settings["dt_fs"], seed=seed, **options)
     # THE ENERGY FILE IS WRITTEN LINE BY LINE AS THE TRAJECTORY RUNS, SO PROGRESS CAN BE FOLLOWED.
     with open(name + "_energies.dat", "w", buffering=1) as live:
         live.write(ENERGY_HEADER)
         traj = propagate(masses, state["coordinates"], state["velocities"], force_field,
                          settings["dt_fs"], settings["n_steps"], stop=stop,
-                         save_every=settings["save_every"],
+                         save_every=settings["save_every"], callback=corrector,
                          reporter=lambda t, ep, ek: live.write(_energy_line(t, ep, ek)))
     write_trajectory(name + ".xyz", symbols, traj, settings["save_every"])
     result = {"index": index, "time_fs": traj.time_fs[-1], "stopped_by": traj.stopped_by,
               "max_deviation_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
+    if corrector is not None:
+        write_zpe_events(name + "_zpe.dat", corrector.events)
+        result.update({"zpe_checkpoints": corrector.n_checkpoints,
+                       "zpe_leaking": corrector.n_leaking,
+                       "zpe_corrections": corrector.n_corrections,
+                       "zpe_rejected": corrector.n_rejected})
     # WRITTEN LAST: ITS PRESENCE MEANS THE TRAJECTORY FINISHED AND ALL ITS FILES ARE COMPLETE.
     with open(done, "w") as f:
         json.dump(result, f)
@@ -105,7 +133,8 @@ def _run_one(job):
 
 
 def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=None,
-                 save_every=10, workers=1, first=0, count=None, skip_finished=False):
+                 save_every=10, workers=1, first=0, count=None, skip_finished=False,
+                 ilpzpe=None):
     """
     Propagate the trajectories of an initial-conditions file.
 
@@ -114,6 +143,8 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
     output               directory for traj_NNNNN.xyz, traj_NNNNN_energies.dat, summary.dat
     first, count         which initial conditions to run (default: all)
     workers              number of trajectories run at the same time
+    ilpzpe               None, or a dict of ILPZPE options (ah_bonds, zpe, tau_fs, ...; see
+                         qctpy.zpe.ilpzpe) to apply the iLP-ZPE correction to every trajectory
     skip_finished        reuse trajectories that finished in an earlier run into the same
                          output directory (each leaves traj_NNNNN_done.json), so an
                          interrupted run can simply be started again
@@ -125,7 +156,8 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
     parse_stop(stop)
     settings = {"potential": os.path.abspath(potential), "dt_fs": float(dt_fs),
                 "n_steps": int(n_steps), "output": output, "stop": stop,
-                "save_every": int(save_every), "skip_finished": bool(skip_finished)}
+                "save_every": int(save_every), "skip_finished": bool(skip_finished),
+                "ilpzpe": ilpzpe}
     jobs = []
     for k, state in enumerate(states):
         masses = state.get("masses")
@@ -140,9 +172,14 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
     else:
         results = [_run_one(job) for job in jobs]
 
+    zpe = bool(ilpzpe)
     with open(os.path.join(output, "summary.dat"), "w") as f:
-        f.write("# trajectory  final_time_fs  largest_energy_deviation_kJmol  stopped_by\n")
+        f.write("# trajectory  final_time_fs  largest_energy_deviation_kJmol"
+                + ("  zpe_checkpoints  zpe_leaking  zpe_corrections  zpe_rejected" if zpe else "")
+                + "  stopped_by\n")
         for r in results:
-            f.write(f"{r['index']:6d} {r['time_fs']:14.4f} {r['max_deviation_kjmol']:16.6e}  "
+            counts = "".join(f" {r.get(key, 0):8d}" for key in
+                             ("zpe_checkpoints", "zpe_leaking", "zpe_corrections", "zpe_rejected")) if zpe else ""
+            f.write(f"{r['index']:6d} {r['time_fs']:14.4f} {r['max_deviation_kjmol']:16.6e}{counts}  "
                     f"{r['stopped_by'] or '-'}\n")
     return results

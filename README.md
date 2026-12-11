@@ -17,7 +17,7 @@ Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 |---|---|---|
 | Velocity Verlet trajectories and parallel ensembles (`qctpy-dynamics`) | available | [08_dynamics.ipynb](notebooks/08_dynamics.ipynb) |
 | Gaussian 16 energies and gradients (DFT, MP2, CCSD, CCSD(T)) | available | [examples/nehf](examples/nehf/README.md) |
-| iLP-ZPE zero-point-energy leakage correction | next | |
+| iLP-ZPE zero-point-energy leakage correction (Shu and Truhlar 2024) | available | [examples/nehf](examples/nehf/README.md) |
 
 ## Install
 
