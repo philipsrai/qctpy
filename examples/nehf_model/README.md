@@ -9,9 +9,10 @@ itself, see [../nehf](../nehf/README.md).
 
 `results/` holds the model ensemble shown in
 [notebooks/09_ilpzpe.ipynb](../../notebooks/09_ilpzpe.ipynb): 100 initial conditions (`nehf_ic.xyz`) and,
-for each treatment (uncorrected, iLP-ZPE with the published root, iLP-ZPE with the
-sign-matched root), the ensemble-average distances from `qctpy-analyse` (`*_distances.dat`),
-the per-trajectory summary (`*_summary.dat`) and every leaking checkpoint (`*_leaking.dat`).
+for each treatment (uncorrected; iLP-ZPE with the published root; with the sign-matched
+root; with plain-mean averaging), the ensemble-average distances from `qctpy-analyse` (`*_distances.dat`),
+the per-trajectory summary (`*_summary.dat`), the ensemble-mean energy change
+(`*_energy.dat`) and every leaking checkpoint (`*_leaking.dat`).
 They were made with
 
 ```bash
@@ -25,4 +26,4 @@ qctpy-dynamics nehf_ic.xyz --potential examples/nehf_model/nehf_model.py --dt 0.
 qctpy-analyse published --pair 1-3 --pair 2-3 --pair 1-2 --dissociated 6
 ```
 
-with `--root sign-matched -o signmatched` for the third treatment.
+with `--root sign-matched -o signmatched` and `--averaging mean -o meanavg` for the other two.
