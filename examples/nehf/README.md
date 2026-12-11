@@ -38,6 +38,21 @@ qctpy-dynamics nehf_ic.xyz --potential nehf_mn15.py --dt 0.5 --steps 10000 --wor
     --save-every 20 -o run_uncorrected
 ```
 
-The iLP-ZPE correction will be added to this command by the next module. A short
-pilot (for example `--count 28 --steps 2000`) shows within 1 ps whether the
-uncorrected complex dissociates, before the full run is started.
+Add `--skip-finished` to resume a run that was interrupted.
+
+## 4. Propagate with the iLP-ZPE correction
+
+The same initial conditions, with the H–F bond (atoms 1-2) protected exactly as in
+the paper: ZPE 0.259 eV, averaging interval 8 fs, threshold 0.0005 Hartree,
+f1 = f2 = 100 and f3 = f4 = 1 (the defaults), published root:
+
+```bash
+qctpy-dynamics nehf_ic.xyz --potential nehf_mn15.py --dt 0.5 --steps 10000 --workers 28 \
+    --save-every 20 --ilpzpe --ah-bonds 1-2 --zpe 0.259 --tau 8 --threshold 0.0005 \
+    --zpe-seed 1 -o run_ilpzpe
+```
+
+Every option defaults to SHARC-MN 3.0, the code behind the published results (see
+`qctpy/zpe/ilpzpe.py`). Each trajectory writes `traj_NNNNN_zpe.dat`, one line per
+checkpoint, and `summary.dat` counts the checkpoints, leaks, applied corrections and
+rejected corrections of every trajectory.
