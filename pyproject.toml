@@ -9,7 +9,7 @@ description = "Initial-condition sampling for quasiclassical trajectory simulati
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
-dependencies = ["numpy>=1.22"]
+dependencies = ["numpy>=1.22", "scipy>=1.9", "threadpoolctl>=3.0"]
 
 [project.optional-dependencies]
 test = ["pytest"]
@@ -18,6 +18,7 @@ notebooks = ["jupyter", "matplotlib"]
 [project.scripts]
 qctpy-sample = "qctpy.cli:main"
 qctpy-dynamics = "qctpy.dynamics.cli:main"
+qctpy-analyse = "qctpy.analysis:main"
 
 [tool.setuptools.packages.find]
 include = ["qctpy*"]

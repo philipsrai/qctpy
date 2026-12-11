@@ -241,3 +241,22 @@ def test_command_line(tmp_path, water_initial_conditions):
     with pytest.raises(SystemExit):
         dyn_cli.main([str(water_initial_conditions), "--potential", str(DATA / "water_model.py"),
                       "--dt", "0.2", "--steps", "5", "--ilpzpe"], out=stringio.StringIO())
+
+
+def test_trajectories_run_with_one_blas_thread(tmp_path, water_initial_conditions, monkeypatch):
+    # SCIPY BRINGS ITS OWN BLAS; PARALLEL WORKERS WITH FULL THREAD POOLS RAN TEN TIMES SLOWER.
+    from threadpoolctl import threadpool_info
+    from qctpy.dynamics import runner
+
+    seen = []
+    real = runner.propagate
+
+    def probe(*args, **kwargs):
+        seen.extend(info["num_threads"] for info in threadpool_info())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "propagate", probe)
+    options = {"ah_bonds": [(1, 2)], "zpe": 0.8, "tau_fs": 8.0, "initial_guess": "zero"}
+    run_ensemble(water_initial_conditions, DATA / "water_model.py", 0.2, 10, tmp_path / "a",
+                 count=1, ilpzpe=options)
+    assert seen and set(seen) == {1}

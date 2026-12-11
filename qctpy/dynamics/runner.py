@@ -11,6 +11,7 @@ import re
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+from threadpoolctl import threadpool_limits
 
 from ..core import constants as c
 from ..core import io
@@ -110,8 +111,11 @@ def _run_one(job):
         # ONE RANDOM STREAM PER TRAJECTORY, REPRODUCIBLE FROM THE BASE SEED AND THE INDEX.
         seed = None if base_seed is None else np.random.default_rng([base_seed, index])
         corrector = ILPZPE(masses, dt_fs=settings["dt_fs"], seed=seed, **options)
-    # THE ENERGY FILE IS WRITTEN LINE BY LINE AS THE TRAJECTORY RUNS, SO PROGRESS CAN BE FOLLOWED.
-    with open(name + "_energies.dat", "w", buffering=1) as live:
+    # ONE BLAS THREAD PER TRAJECTORY: THE ARRAYS ARE TINY, AND THE THREAD POOLS OF PARALLEL
+    # WORKERS COMPETE FOR THE SAME PROCESSORS (A TENFOLD SLOWDOWN WAS MEASURED). THE LIMIT
+    # REACHES ONLY LIBRARIES ALREADY LOADED, SO IT IS SET AFTER THE POTENTIAL AND SCIPY.
+    with threadpool_limits(limits=1), open(name + "_energies.dat", "w", buffering=1) as live:
+        # THE ENERGY FILE IS WRITTEN LINE BY LINE AS THE TRAJECTORY RUNS, SO PROGRESS CAN BE FOLLOWED.
         live.write(ENERGY_HEADER)
         traj = propagate(masses, state["coordinates"], state["velocities"], force_field,
                          settings["dt_fs"], settings["n_steps"], stop=stop,

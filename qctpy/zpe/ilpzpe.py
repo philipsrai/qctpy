@@ -59,35 +59,50 @@ def bond_kinetic_energy(x_au, v_au, m_au, a, h):
     return 0.5 * mu * w * w, u, w, mu
 
 
+def _cross(p, q):
+    """Row-wise cross product of (n, 3) arrays; faster than np.cross for a few atoms."""
+    return np.stack((p[..., 1] * q[..., 2] - p[..., 2] * q[..., 1],
+                     p[..., 2] * q[..., 0] - p[..., 0] * q[..., 2],
+                     p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]), axis=-1)
+
+
+def _cost_function(x_au, v_au, m_au, a, h, u, b, f):
+    """The iLP-ZPE cost C and its gradient as a function of a flat velocity correction (au)."""
+    n = len(m_au)
+    m = m_au[:, None]
+    r = x_au - m_au @ x_au / m_au.sum()
+    mv = m * v_au
+    f1, f2, f3, f4 = f
+
+    def cost_and_gradient(delta):
+        d = delta.reshape(n, 3)
+        md = m * d
+        c1 = float((d[a] - d[h]) @ u) - b
+        c2 = float(np.sum(mv * d) + 0.5 * np.sum(md * d))
+        c3 = md.sum(axis=0)
+        c4 = _cross(r, md).sum(axis=0)
+        cost = f1 * c1 * c1 + f2 * c2 * c2 + f3 * float(c3 @ c3) + f4 * float(c4 @ c4)
+        # D(R X M D)/D(D) CONTRACTED WITH C4 GIVES M (C4 X R).
+        grad = 2 * f2 * c2 * (mv + md) + 2 * f3 * m * c3 + 2 * f4 * m * _cross(c4, r)
+        grad[a] += 2 * f1 * c1 * u
+        grad[h] -= 2 * f1 * c1 * u
+        return cost, grad.ravel()
+
+    return cost_and_gradient
+
+
 def restraint_cost(delta, x_au, v_au, m_au, a, h, u, b, f):
     """The iLP-ZPE cost C and its gradient, for a flat velocity correction `delta` (au)."""
-    n = len(m_au)
-    d = delta.reshape(n, 3)
-    r = x_au - m_au @ x_au / m_au.sum()
-    f1, f2, f3, f4 = f
-    md = m_au[:, None] * d
-
-    c1 = float(np.dot(d[a] - d[h], u)) - b
-    c2 = float(np.sum(m_au[:, None] * v_au * d) + 0.5 * np.sum(md * d))
-    c3 = md.sum(axis=0)
-    c4 = np.cross(r, md).sum(axis=0)
-    cost = f1 * c1 ** 2 + f2 * c2 ** 2 + f3 * float(c3 @ c3) + f4 * float(c4 @ c4)
-
-    grad = np.zeros_like(d)
-    grad[a] += 2 * f1 * c1 * u
-    grad[h] -= 2 * f1 * c1 * u
-    grad += 2 * f2 * c2 * m_au[:, None] * (v_au + d)
-    grad += 2 * f3 * m_au[:, None] * c3[None, :]
-    # d(r x m d)/d(d) CONTRACTED WITH C4: m (C4 x r).
-    grad += 2 * f4 * m_au[:, None] * np.cross(c4[None, :], r)
-    return cost, grad.ravel()
+    return _cost_function(x_au, v_au, m_au, a, h, u, b, f)(np.asarray(delta, dtype=float))
 
 
 CONVERGENCE = {
     # SHARC-MN: L-BFGS-B WITH FACTR = 10 (RELATIVE REDUCTION) AND PGTOL = 1E-5.
     "sharc": {"ftol": 10.0 * np.finfo(float).eps, "gtol": 1e-5},
-    # ONLY THE GRADIENT DECIDES: THE RESTRAINTS ARE MET TO MACHINE PRECISION.
-    "tight": {"ftol": 0.0, "gtol": 1e-12},
+    # THE RESTRAINTS ARE MET TO MACHINE PRECISION. WHILE THE COST IS BELOW 1, FTOL IS AN
+    # ABSOLUTE DECREASE PER STEP; 1E-30 STILL STOPS RESTRAINTS THAT CANNOT ALL BE MET, WHICH
+    # WITH FTOL = 0 RAN TO THE ITERATION LIMIT.
+    "tight": {"ftol": 1e-30, "gtol": 1e-12},
 }
 
 
@@ -120,8 +135,8 @@ def redistribute(x_au, v_au, m_au, a, h, deficit, f=(100.0, 100.0, 1.0, 1.0),
     if convergence not in CONVERGENCE:
         raise ValueError("convergence must be 'sharc' or 'tight'.")
     # L-BFGS-B WITH 5 STORED CORRECTIONS AND NO BOUNDS, AS IN SHARC.
-    result = minimize(restraint_cost, start, args=(x_au, v_au, m_au, a, h, u, b, f),
-                      jac=True, method="L-BFGS-B",
+    cost = _cost_function(x_au, v_au, m_au, a, h, u, b, f)
+    result = minimize(cost, start, jac=True, method="L-BFGS-B",
                       options={"maxcor": 5, "maxiter": 100000, "maxfun": 100000,
                                **CONVERGENCE[convergence]})
     delta = result.x.reshape(n, 3)
