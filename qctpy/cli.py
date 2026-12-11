@@ -109,7 +109,8 @@ def _run_fixed_normal_mode(args, out):
         system["coordinates"], system["masses"], system["hessian"],
         quanta=" ".join(args.quanta), n_samples=args.n_samples, seed=args.seed,
         include_zero_point=not args.no_zero_point,
-        potential=system["potential"] if anharmonic else None, symbols=system["symbols"])
+        potential=system["potential"] if anharmonic else None, symbols=system["symbols"],
+        mode_order=args.mode_order)
     _print_modes(result["modes"], out)
     out.write(f"Scheme: {result['method']}\n")
     out.write("Quantum numbers: " + " ".join(f"{n:g}" for n in result["quanta"]) + "\n")
@@ -127,7 +128,7 @@ def _run_thermal(args, out):
                             temperature=args.temperature, n_samples=args.n_samples,
                             seed=args.seed,
                             potential=system["potential"] if anharmonic else None,
-                            symbols=system["symbols"])
+                            symbols=system["symbols"], mode_order=args.mode_order)
     _print_modes(result["modes"], out)
     out.write(f"Scheme: {result['method']}, vibrational temperature {args.temperature:g} K\n")
     sampled = np.mean([s["mode_energies_kjmol"] for s in result["samples"]], axis=0)
@@ -253,6 +254,10 @@ def build_parser():
                        help="leave out the 1/2 hbar omega of each mode")
     fixed.add_argument("--harmonic", action="store_true",
                        help="use the harmonic scheme even when --potential is given")
+    fixed.add_argument("--mode-order", choices=("random", "ascending"), default="random",
+                       help="anharmonic scheme: order of placing the modes. random "
+                       "(ANT, SHARC; default) can move energy from stiff modes into "
+                       "soft ones; ascending places the softest first")
     fixed.set_defaults(run=_run_fixed_normal_mode)
 
     thermal = sub.add_parser("thermal",
@@ -262,6 +267,10 @@ def build_parser():
                          help="vibrational temperature in K")
     thermal.add_argument("--harmonic", action="store_true",
                          help="use the harmonic scheme even when --potential is given")
+    thermal.add_argument("--mode-order", choices=("random", "ascending"), default="random",
+                         help="anharmonic scheme: order of placing the modes. random "
+                         "(ANT, SHARC; default) can move energy from stiff modes into "
+                         "soft ones; ascending places the softest first")
     thermal.set_defaults(run=_run_thermal)
 
     wigner = sub.add_parser("wigner",

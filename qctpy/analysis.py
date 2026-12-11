@@ -1,11 +1,17 @@
-"""Reading trajectory files and following interatomic distances over an ensemble.
+"""Analysis of initial conditions and trajectories.
 
-Command line:
+Command lines:
     qctpy-analyse RUN_DIR --pair 1-3 [--pair 2-3 ...] [--dissociated 10.0] [-o distances.dat]
 
 writes, for every saved time, the ensemble-average distance of each pair (as in
 Fig. 4 of Shu and Truhlar 2024) and, with --dissociated, the fraction of trajectories
 in which that pair is farther apart than the given distance.
+
+    qctpy-modes INITIAL_CONDITIONS.xyz --reference MOLECULE.fchk [-o mode_energies.dat]
+
+measures the harmonic energy that each sample actually holds in each normal mode,
+after removing its overall translation and rotation. It checks whether a sampling
+scheme gave every mode the energy it was meant to have.
 """
 
 import argparse
@@ -59,6 +65,127 @@ def pair_distances(run_dir, pairs):
         out[k, :, :n] = d
         out[k, :, n:] = d[:, -1:]
     return grid, out
+
+
+def align_to_reference(coordinates, velocities, reference, masses):
+    """
+    Remove centre-of-mass motion and the overall rotation that best fits `reference`.
+
+    The rotation minimises the mass-weighted distance to the reference (Kabsch); the
+    same rotation is applied to the velocities. Returns (coordinates, velocities).
+    """
+    m = np.asarray(masses, dtype=float)[:, None]
+    x = np.asarray(coordinates, dtype=float)
+    v = np.asarray(velocities, dtype=float)
+    ref = np.asarray(reference, dtype=float)
+    x = x - (m * x).sum(axis=0) / m.sum()
+    v = v - (m * v).sum(axis=0) / m.sum()
+    ref_com = (m * ref).sum(axis=0) / m.sum()
+    r = ref - ref_com
+    u, _, vt = np.linalg.svd((m * x).T @ r)
+    d = np.sign(np.linalg.det(u @ vt))
+    rotation = u @ np.diag([1.0, 1.0, d]) @ vt
+    return x @ rotation + ref_com, v @ rotation
+
+
+def mode_energies(coordinates, velocities, equilibrium, masses, mode_data, indices=None):
+    """
+    Harmonic energy in each normal mode, Hartree: E_k = P_k^2 / (2 mu_k) + mu_k omega_k^2 Q_k^2 / 2.
+
+    The sample is first aligned to the equilibrium geometry (align_to_reference).
+    The energies add up to the harmonic energy of the sample; for a harmonic sample
+    each one equals the energy it was given.
+    """
+    from .core import constants as c
+    from .core import phase_space as ps
+    x, v = align_to_reference(coordinates, velocities, equilibrium, masses)
+    q, p = ps.normal_coordinates(x, v, equilibrium, masses, mode_data)
+    if indices is None:
+        indices = ps.real_mode_indices(mode_data["frequencies_cm1"])
+    mu = mode_data["reduced_masses"][indices] * c.AMU_TO_AU
+    omega = mode_data["frequencies_cm1"][indices] * c.CM1_TO_OMEGA_AU
+    q, p = q[indices], p[indices]
+    return p ** 2 / (2.0 * mu) + 0.5 * mu * omega ** 2 * q ** 2
+
+
+def modes_main(argv=None, out=sys.stdout):
+    """Command line: qctpy-modes INITIAL_CONDITIONS.xyz --reference MOLECULE.fchk."""
+    from .cli import _load_system
+    from .core import constants as c
+    from .core import io
+    from .core import normal_modes as nm
+    from .core import phase_space as ps
+    parser = argparse.ArgumentParser(
+        prog="qctpy-modes",
+        description="Measure the harmonic energy each sample holds in each normal mode.")
+    parser.add_argument("initial_conditions", help="file written by qctpy-sample")
+    parser.add_argument("--reference", required=True,
+                        help="equilibrium structure: Gaussian .fchk, or .xyz with --potential")
+    parser.add_argument("--potential", metavar="FILE.py", default=None,
+                        help="Python potential, to compute the Hessian of an .xyz reference")
+    parser.add_argument("--bond", action="append", default=[],
+                        help="also report bond A-H (numbered from 1): its length and the kinetic "
+                             "energy along it and across it (repeat for several)")
+    parser.add_argument("-o", "--output", default="mode_energies.dat",
+                        help="per-sample mode energies (default mode_energies.dat)")
+    args = parser.parse_args(argv)
+    bonds = [tuple(int(x) - 1 for x in b.split("-")) for b in args.bond]
+
+    system = _load_system(argparse.Namespace(input=args.reference, potential=args.potential))
+    symbols, samples = io.read_initial_conditions(args.initial_conditions)
+    if len(symbols) != len(system["symbols"]):
+        raise SystemExit("The initial conditions and the reference have different numbers of atoms.")
+    masses = samples[0].get("masses", system["masses"])
+    mode_data = nm.compute_normal_modes(system["coordinates"], masses, system["hessian"])
+    indices = ps.real_mode_indices(mode_data["frequencies_cm1"])
+    freqs = mode_data["frequencies_cm1"][indices]
+    zpe = 0.5 * freqs * c.CM1_TO_HARTREE * c.HARTREE_TO_KJMOL
+    e = np.array([mode_energies(s["coordinates"], s["velocities"], system["coordinates"],
+                                masses, mode_data, indices) for s in samples]) * c.HARTREE_TO_KJMOL
+
+    with open(args.output, "w") as f:
+        f.write("# sample  " + "  ".join(f"E_{w:.0f}cm-1_kJmol" for w in freqs) + "  total_kJmol\n")
+        for k, row in enumerate(e):
+            f.write(f"{k:6d} " + " ".join(f"{x:12.4f}" for x in row) + f" {row.sum():12.4f}\n")
+
+    out.write(f"{len(samples)} samples. Harmonic energy per mode (kJ/mol), against its zero-point "
+              "energy:\n")
+    out.write(f"{'mode (cm-1)':>12s} {'ZPE':>8s} {'mean':>8s} {'median':>8s} {'10%':>8s} {'90%':>8s}"
+              f" {'below ZPE/2':>12s} {'above 2 ZPE':>12s}\n")
+    for j, w in enumerate(freqs):
+        col = e[:, j]
+        out.write(f"{w:12.1f} {zpe[j]:8.3f} {col.mean():8.3f} {np.median(col):8.3f} "
+                  f"{np.quantile(col, 0.1):8.3f} {np.quantile(col, 0.9):8.3f} "
+                  f"{np.mean(col < 0.5 * zpe[j]):12.0%} {np.mean(col > 2 * zpe[j]):12.0%}\n")
+    for a, h in bonds:
+        stats = np.array([bond_report(s["coordinates"], s["velocities"], masses, a, h)
+                          for s in samples])
+        out.write(f"\nBond {a + 1}-{h + 1} ({symbols[a]}-{symbols[h]}):\n")
+        for j, name in enumerate(("length (A)", "KE along the bond (kJ/mol)",
+                                  "KE across the bond (kJ/mol)")):
+            col = stats[:, j]
+            out.write(f"  {name:28s} mean {col.mean():8.3f}  median {np.median(col):8.3f}  "
+                      f"10% {np.quantile(col, 0.1):8.3f}  90% {np.quantile(col, 0.9):8.3f}\n")
+    out.write(f"Written to {args.output}\n")
+    return 0
+
+
+def bond_report(coordinates, velocities, masses, a, h):
+    """
+    Length (Angstrom) of bond a-h, and the kinetic energy (kJ/mol) of the pair's relative
+    motion along the bond and across it (rotation of the bond).
+    """
+    from .core import constants as c
+    x = np.asarray(coordinates, dtype=float)
+    v = np.asarray(velocities, dtype=float) * c.ANGSTROM_FS_TO_AU_VELOCITY
+    d = x[a] - x[h]
+    r = float(np.linalg.norm(d))
+    u = d / r
+    w = v[a] - v[h]
+    mu = masses[a] * masses[h] / (masses[a] + masses[h]) * c.AMU_TO_AU
+    along = 0.5 * mu * float(w @ u) ** 2
+    across = 0.5 * mu * float(w @ w) - along
+    return r, along * c.HARTREE_TO_KJMOL, across * c.HARTREE_TO_KJMOL
 
 
 def main(argv=None, out=sys.stdout):

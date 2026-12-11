@@ -19,6 +19,7 @@ Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 | Gaussian 16 energies and gradients (DFT, MP2, CCSD, CCSD(T)) | available | [examples/nehf](examples/nehf/README.md) |
 | iLP-ZPE zero-point-energy leakage correction (Shu and Truhlar 2024) | available | [09_ilpzpe.ipynb](notebooks/09_ilpzpe.ipynb), [examples/nehf](examples/nehf/README.md) |
 | Ensemble-average distances and dissociated fractions (`qctpy-analyse`) | available | [09_ilpzpe.ipynb](notebooks/09_ilpzpe.ipynb) |
+| Energy per normal mode and per bond of sampled initial conditions (`qctpy-modes`) | available | |
 
 ## Install
 
@@ -43,6 +44,13 @@ Without a Gaussian calculation, give an `.xyz` file and a Python potential inste
 ```bash
 qctpy-sample fixed-normal-mode examples/water/water_model.xyz \
     --potential examples/water/water_model.py --quanta 0 3 0 -n 100 --seed 1
+```
+
+The anharmonic scheme places the modes one after another, in random order as in ANT and SHARC. Each mode is charged with any change of the potential, including changes caused by its coupling to modes already placed. In floppy molecules this can move energy out of stiff modes before the trajectory starts. `--mode-order ascending` places the softest modes first, which avoids that. To see how much energy each sample actually holds in each mode, and the kinetic energy along and across a chosen bond:
+
+```bash
+qctpy-modes initial_conditions.xyz --reference examples/water/water_model.xyz \
+    --potential examples/water/water_model.py --bond 1-2
 ```
 
 Every normal-mode method accepts `--rotational-temperature T` to add thermal rotation on top of the vibrational state. For a diatomic in a chosen state (v, J) on an anharmonic curve:
