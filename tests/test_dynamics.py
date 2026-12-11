@@ -156,3 +156,17 @@ def test_energy_file_is_written_while_the_trajectory_runs(tmp_path, initial_cond
     data = np.loadtxt(tmp_path / "live" / "traj_00000_energies.dat")
     assert data.shape == (31, 4)
     assert "largest_energy_deviation_kJmol" in (tmp_path / "live" / "summary.dat").read_text()
+
+
+def test_finished_trajectories_are_skipped_on_a_rerun(tmp_path, initial_conditions):
+    out = tmp_path / "run"
+    first = run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 40, out, count=2)
+    # PRETEND THE JOB WAS KILLED: TRAJECTORY 1 NEVER FINISHED.
+    (out / "traj_00001_done.json").unlink()
+    marker = (out / "traj_00000.xyz").stat().st_mtime_ns
+    again = run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 40, out,
+                         skip_finished=True)
+    assert (out / "traj_00000.xyz").stat().st_mtime_ns == marker      # NOT RERUN
+    assert [r["index"] for r in again] == [0, 1, 2, 3]
+    assert again[0] == first[0] and again[1] == first[1]
+    assert len(np.loadtxt(out / "summary.dat", comments="#", dtype=str)) == 4

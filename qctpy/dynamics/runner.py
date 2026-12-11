@@ -5,6 +5,7 @@ For an external program this gives every running trajectory its own scratch
 directory, so simultaneous jobs never share files.
 """
 
+import json
 import os
 import re
 from concurrent.futures import ProcessPoolExecutor
@@ -73,9 +74,17 @@ def write_energies(path, traj):
             f.write(_energy_line(t, ep, ek))
 
 
+def _done_path(output, index):
+    return os.path.join(output, f"traj_{index:05d}_done.json")
+
+
 def _run_one(job):
     """Worker: one trajectory from one initial condition; writes its files and returns a summary."""
     index, symbols, masses, state, settings = job
+    done = _done_path(settings["output"], index)
+    if settings.get("skip_finished") and os.path.exists(done):
+        with open(done) as f:
+            return json.load(f)
     force_field = force_field_from_file(settings["potential"], symbols)
     stop = parse_stop(settings.get("stop"))
     name = os.path.join(settings["output"], f"traj_{index:05d}")
@@ -87,12 +96,16 @@ def _run_one(job):
                          save_every=settings["save_every"],
                          reporter=lambda t, ep, ek: live.write(_energy_line(t, ep, ek)))
     write_trajectory(name + ".xyz", symbols, traj, settings["save_every"])
-    return {"index": index, "time_fs": traj.time_fs[-1], "stopped_by": traj.stopped_by,
-            "max_deviation_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
+    result = {"index": index, "time_fs": traj.time_fs[-1], "stopped_by": traj.stopped_by,
+              "max_deviation_kjmol": traj.energy_drift() * c.HARTREE_TO_KJMOL}
+    # WRITTEN LAST: ITS PRESENCE MEANS THE TRAJECTORY FINISHED AND ALL ITS FILES ARE COMPLETE.
+    with open(done, "w") as f:
+        json.dump(result, f)
+    return result
 
 
 def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=None,
-                 save_every=10, workers=1, first=0, count=None):
+                 save_every=10, workers=1, first=0, count=None, skip_finished=False):
     """
     Propagate the trajectories of an initial-conditions file.
 
@@ -101,6 +114,9 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
     output               directory for traj_NNNNN.xyz, traj_NNNNN_energies.dat, summary.dat
     first, count         which initial conditions to run (default: all)
     workers              number of trajectories run at the same time
+    skip_finished        reuse trajectories that finished in an earlier run into the same
+                         output directory (each leaves traj_NNNNN_done.json), so an
+                         interrupted run can simply be started again
     Returns the list of per-trajectory summaries, also written to output/summary.dat.
     """
     symbols, states = io.read_initial_conditions(initial_conditions)
@@ -109,7 +125,7 @@ def run_ensemble(initial_conditions, potential, dt_fs, n_steps, output, stop=Non
     parse_stop(stop)
     settings = {"potential": os.path.abspath(potential), "dt_fs": float(dt_fs),
                 "n_steps": int(n_steps), "output": output, "stop": stop,
-                "save_every": int(save_every)}
+                "save_every": int(save_every), "skip_finished": bool(skip_finished)}
     jobs = []
     for k, state in enumerate(states):
         masses = state.get("masses")
