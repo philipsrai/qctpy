@@ -142,3 +142,31 @@ def test_command_line(tmp_path, initial_conditions):
     assert "Ran 2 trajectories" in log.getvalue()
     assert (tmp_path / "run" / "traj_00001.xyz").exists()
     assert (tmp_path / "run" / "traj_00002.xyz").exists()
+
+
+def test_energy_file_is_written_while_the_trajectory_runs(tmp_path, initial_conditions):
+    # A REPORTER SEES EVERY STEP AS IT HAPPENS; THE RUNNER USES IT TO WRITE THE FILE LIVE.
+    lines = []
+    ff = force_field_from_file(DATA / "harmonic_bond.py", ["H", "H"])
+    traj = propagate(M_H2, stretched_bond(), np.zeros((2, 3)), ff, 0.1, 25,
+                     reporter=lambda t, ep, ek: lines.append((t, ep, ek)))
+    assert len(lines) == 26
+    assert [x[0] for x in lines] == pytest.approx(traj.time_fs)
+    run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 30, tmp_path / "live")
+    data = np.loadtxt(tmp_path / "live" / "traj_00000_energies.dat")
+    assert data.shape == (31, 4)
+    assert "largest_energy_deviation_kJmol" in (tmp_path / "live" / "summary.dat").read_text()
+
+
+def test_finished_trajectories_are_skipped_on_a_rerun(tmp_path, initial_conditions):
+    out = tmp_path / "run"
+    first = run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 40, out, count=2)
+    # PRETEND THE JOB WAS KILLED: TRAJECTORY 1 NEVER FINISHED.
+    (out / "traj_00001_done.json").unlink()
+    marker = (out / "traj_00000.xyz").stat().st_mtime_ns
+    again = run_ensemble(initial_conditions, DATA / "harmonic_bond.py", 0.1, 40, out,
+                         skip_finished=True)
+    assert (out / "traj_00000.xyz").stat().st_mtime_ns == marker      # NOT RERUN
+    assert [r["index"] for r in again] == [0, 1, 2, 3]
+    assert again[0] == first[0] and again[1] == first[1]
+    assert len(np.loadtxt(out / "summary.dat", comments="#", dtype=str)) == 4

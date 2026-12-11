@@ -9,9 +9,11 @@ with coordinates in Angstrom, energy in Hartree and gradient in Hartree/Bohr
 
     energy(symbols, coordinates) -> float                        required
     gradient(symbols, coordinates) -> (N, 3) Hartree/Bohr        optional
+    energy_and_gradient(symbols, coordinates) -> (float, (N, 3))  optional
 
-If the potential module has no gradient function, the gradient is computed by
-central finite differences of the energy (6N energy evaluations per step).
+energy_and_gradient is preferred when present, so that programs such as Gaussian
+run one job per step. If the module offers no gradient at all, the gradient is
+computed by central finite differences of the energy (6N energies per step).
 """
 
 import numpy as np
@@ -34,8 +36,15 @@ def numerical_gradient(energy, symbols, coordinates, step_bohr=1.0e-4):
     return gradient
 
 
-def make_force_field(energy, symbols, gradient=None, step_bohr=1.0e-4):
+def make_force_field(energy, symbols, gradient=None, step_bohr=1.0e-4,
+                     energy_and_gradient=None):
     """Combine an energy function and an optional analytic gradient into a force field."""
+    if energy_and_gradient is not None:
+        def combined(coordinates):
+            e, g = energy_and_gradient(symbols, coordinates)
+            return float(e), np.asarray(g, dtype=float).reshape(-1, 3)
+        return combined
+
     def force_field(coordinates):
         e = float(energy(symbols, coordinates))
         if gradient is not None:
@@ -48,9 +57,9 @@ def make_force_field(energy, symbols, gradient=None, step_bohr=1.0e-4):
 
 def force_field_from_file(path, symbols):
     """Force field from a Python file defining energy() and, optionally, gradient()."""
-    energy = pot.load_potential(path)
-    try:
-        gradient = pot.load_potential(path, function="gradient")
-    except AttributeError:
-        gradient = None
-    return make_force_field(energy, symbols, gradient)
+    # ONE IMPORT, SO A PROGRAM WRAPPER IN THE FILE (E.G. GAUSSIAN) IS CREATED ONLY ONCE.
+    module = pot.load_module(path)
+    if not hasattr(module, "energy"):
+        raise AttributeError(f"{path} defines no function named 'energy'.")
+    return make_force_field(module.energy, symbols, getattr(module, "gradient", None),
+                            energy_and_gradient=getattr(module, "energy_and_gradient", None))

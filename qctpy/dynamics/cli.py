@@ -33,6 +33,9 @@ def build_parser():
                         help="index of the first initial condition to run (default 0)")
     parser.add_argument("--count", type=int, default=None,
                         help="number of initial conditions to run (default: all)")
+    parser.add_argument("--skip-finished", action="store_true",
+                        help="keep trajectories already finished in the output directory and run "
+                             "only the others, e.g. after a job hit its time limit")
     parser.add_argument("-o", "--output", default="trajectories", help="output directory")
     return parser
 
@@ -41,11 +44,13 @@ def main(argv=None, out=sys.stdout):
     args = build_parser().parse_args(argv)
     results = run_ensemble(args.initial_conditions, args.potential, args.dt, args.steps,
                            args.output, stop=args.stop, save_every=args.save_every,
-                           workers=args.workers, first=args.first, count=args.count)
-    drift = np.array([r["drift_kjmol"] for r in results])
+                           workers=args.workers, first=args.first, count=args.count,
+                           skip_finished=args.skip_finished)
+    deviation = np.array([r["max_deviation_kjmol"] for r in results])
     stopped = sum(r["stopped_by"] is not None for r in results)
     out.write(f"Ran {len(results)} trajectories; {stopped} met the stop condition.\n")
-    out.write(f"Energy drift: median {np.median(drift):.2e}, largest {drift.max():.2e} kJ/mol\n")
+    out.write(f"Largest |E(t) - E(0)| per trajectory: median {np.median(deviation):.2e}, "
+              f"worst {deviation.max():.2e} kJ/mol\n")
     out.write(f"Files written to {args.output}/ (summary.dat, traj_*.xyz, traj_*_energies.dat)\n")
     return 0
 

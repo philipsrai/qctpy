@@ -1,0 +1,12 @@
+%Chk=nehf.chk
+%NProcShared=8
+%Mem=8GB
+#P MN15/def2TZVP Int=UltraFine Opt=(Tight,MaxCycles=200) Freq NoSymm
+
+Ne...HF optimisation and frequencies at the level of Shu and Truhlar (2024)
+
+0 1
+F   0.000000   0.000000   0.000000
+H   0.000000   0.000000   0.923000
+Ne  0.000000   0.000000   3.239000
+

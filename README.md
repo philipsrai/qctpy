@@ -16,8 +16,8 @@ Initial-condition sampling for quasiclassical trajectory (QCT) simulations.
 | Dynamics | Status | Notebook |
 |---|---|---|
 | Velocity Verlet trajectories and parallel ensembles (`qctpy-dynamics`) | available | [08_dynamics.ipynb](notebooks/08_dynamics.ipynb) |
-| Electronic-structure programs (Gaussian 16, ...) | next | |
-| iLP-ZPE zero-point-energy leakage correction | planned | |
+| Gaussian 16 energies and gradients (DFT, MP2, CCSD, CCSD(T)) | available | [examples/nehf](examples/nehf/README.md) |
+| iLP-ZPE zero-point-energy leakage correction | next | |
 
 ## Install
 
@@ -64,6 +64,16 @@ To propagate the initial conditions (here 8 trajectories at a time):
 qctpy-dynamics initial_conditions.xyz --potential examples/water/water_model.py \
     --dt 0.1 --steps 2000 --workers 8 -o water_run
 ```
+
+To use Gaussian 16 instead of an analytic surface, the potential file is three lines:
+
+```python
+from qctpy.electronic.gaussian import GaussianPotential
+g16 = GaussianPotential("MN15/def2TZVP Int=UltraFine", nproc=1, mem="1GB")
+energy, gradient, energy_and_gradient = g16.energy, g16.gradient, g16.energy_and_gradient
+```
+
+Each step is one Gaussian job, read from its `.fchk` (the final method's energy, so MP2 and CCSD runs get the correlated energy). Every trajectory has its own work directory. See [examples/nehf](examples/nehf/README.md) for a complete workflow.
 
 Each sampling command writes `initial_conditions.xyz`, an extended `.xyz` file with one frame per initial condition. Each atom line contains the symbol, position (Å), velocity (Å/fs) and mass (amu).
 

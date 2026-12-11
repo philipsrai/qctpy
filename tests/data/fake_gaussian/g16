@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Stand-in for Gaussian 16 in tests: a harmonic H-H bond with Gaussian-style output."""
+import json
+import pathlib
+import sys
+
+import numpy as np
+
+K, R0, E_ABS, BOHR = 0.35, 1.4, -1.17, 1.0 / 0.529177210903
+
+def fortran(value):
+    return f"{value:.14E}".replace("E", "D")
+
+
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+route = next(line for line in lines if line.startswith("#"))
+atoms = [line.split() for line in lines if line.split() and line.split()[0][0].isalpha()
+         and len(line.split()) == 4 and not line.startswith("%")]
+x = np.array([[float(v) for v in a[1:]] for a in atoms]) * BOHR
+d = x[1] - x[0]
+r = np.linalg.norm(d)
+energy = E_ABS + 0.5 * K * (r - R0) ** 2
+g1 = K * (r - R0) * d / r
+gradient = np.array([-g1, g1])
+
+with open("calls.txt", "a") as f:
+    f.write(route + " | atoms " + " ".join(a[0] for a in atoms) + "\n")
+log = [" Entering Gaussian System", route]
+if "FAIL" in route:
+    log.append(" Error termination via Lnk1e in l502.exe")
+    pathlib.Path("job.log").write_text("\n".join(log) + "\n")
+    sys.exit(1)
+correlated = "MP2" in route or "CCSD" in route
+log.append(f" SCF Done:  E(RHF) =  {energy + (0.05 if correlated else 0.0):.12f}     A.U. after   9 cycles")
+if correlated:
+    # EACH HIGHER LEVEL SITS SLIGHTLY BELOW THE ONE BEFORE; THE ROUTE'S OWN METHOD GIVES `energy`.
+    mp2 = energy if "MP2" in route else energy + 0.01
+    log.append(f" E2 =    -0.3D-01 EUMP2 =    {fortran(mp2)}")
+if "CCSD" in route:
+    ccsd = energy if "CCSD(T)" not in route else energy + 0.004
+    log.append(f" DE(Corr)=  -0.21     E(CORR)=     {fortran(ccsd)}     Delta=-1.2D-08")
+if "CCSD(T)" in route:
+    log.append(f" CCSD(T)= {fortran(energy)}")
+reported = energy + (1e-3 if "MISMATCH" in route else 0.0)
+log.append(" Normal termination of Gaussian 16 at Thu Dec 10 12:00:00 2026.")
+pathlib.Path("job.log").write_text("\n".join(log) + "\n")
+pathlib.Path("job.chk").write_text(json.dumps(
+    {"energy": reported, "gradient": gradient.ravel().tolist() if "Force" in route else None}))
