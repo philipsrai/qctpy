@@ -26,6 +26,17 @@ ANHARMONIC STATE-SELECTED (a potential is given)
 
     The printed eq. A10 of that paper carries a spurious factor 1/2 on the linear
     term; SHARC's state_selected.py and energy conservation require the form above.
+
+    MODE ORDER. Step 2 charges every change of the potential to the mode being placed,
+    including changes that come from coupling with modes placed before it. With random
+    order (ANT, SHARC, the default here) this can move energy between modes. In
+    Ne...HF, a bend placed after a compressed H-F stretch moves H sideways, which
+    lengthens the bond back towards equilibrium; the potential drops and the bend
+    receives that energy as kinetic energy. In a quarter of the samples the H-F stretch
+    then starts far below its zero-point energy. mode_order="ascending" places the
+    softest modes first and the stiffest last: large-amplitude soft modes are placed
+    while the stiff bonds are still at equilibrium, where coupling raises the potential,
+    so their displacement is shortened instead, and no energy flows out of stiff modes.
 """
 
 import numpy as np
@@ -75,8 +86,11 @@ def _mass_weighted_directions(mode_data, masses):
     return directions, unit_vectors
 
 
+MODE_ORDERS = ("random", "ascending")
+
+
 def _state_selected(energies, indices, mode_data, equilibrium, masses, symbols, potential, rng,
-                    shrink=0.9, max_shrinks=400):
+                    shrink=0.9, max_shrinks=400, mode_order="random"):
     """One anharmonic state-selected sample. Returns (coordinates Å, velocities Å/fs, n_shrinks)."""
     directions, unit_vectors = _mass_weighted_directions(mode_data, masses)
     sqrt_m = np.sqrt(masses * c.AMU_TO_AU)[:, None]
@@ -85,7 +99,13 @@ def _state_selected(energies, indices, mode_data, equilibrium, masses, symbols, 
     v_previous = float(potential(symbols, equilibrium))
     n_shrinks = 0
 
-    for j in rng.permutation(len(indices)):
+    if mode_order == "random":
+        order = rng.permutation(len(indices))
+    elif mode_order == "ascending":
+        order = np.argsort(mode_data["frequencies_cm1"][indices], kind="stable")
+    else:
+        raise ValueError(f"mode_order must be one of {MODE_ORDERS}.")
+    for j in order:
         k, e_k = indices[j], energies[j]
         omega = mode_data["frequencies_cm1"][k] * c.CM1_TO_OMEGA_AU
         q = np.sqrt(2.0 * e_k) / omega * np.cos(2.0 * np.pi * rng.random())
@@ -113,10 +133,11 @@ def _state_selected(energies, indices, mode_data, equilibrium, masses, symbols, 
 
 
 def place_on_energies(energies, indices, mode_data, coordinates, masses, rng,
-                      potential=None, symbols=None):
+                      potential=None, symbols=None, mode_order="random"):
     """
     One sample with energy energies[j] in mode indices[j]: harmonic if `potential`
-    is None, otherwise anharmonic state-selected.
+    is None, otherwise anharmonic state-selected, placing the modes in `mode_order`
+    ("random" or "ascending" frequency).
 
     Returns (coordinates Å, velocities Å/fs, extra) where extra holds, for the
     anharmonic scheme, energy_on_surface_kjmol and n_shrinks.
@@ -129,7 +150,7 @@ def place_on_energies(energies, indices, mode_data, coordinates, masses, rng,
         xyz, vel = ps.modes_to_cartesian(q, p, indices, mode_data, coordinates)
         return xyz, vel, {}
     xyz, vel, n_shrinks = _state_selected(energies, indices, mode_data, coordinates,
-                                          masses, symbols, potential, rng)
+                                          masses, symbols, potential, rng, mode_order=mode_order)
     e_surface = (float(potential(symbols, xyz)) - float(potential(symbols, coordinates))
                  + ps.kinetic_energy(masses, vel))
     return xyz, vel, {"energy_on_surface_kjmol": e_surface * c.HARTREE_TO_KJMOL,
@@ -137,7 +158,8 @@ def place_on_energies(energies, indices, mode_data, coordinates, masses, rng,
 
 
 def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, seed=None,
-                             include_zero_point=True, potential=None, symbols=None, linear=None):
+                             include_zero_point=True, potential=None, symbols=None, linear=None,
+                             mode_order="random"):
     """
     Generate initial conditions in a chosen vibrational state.
 
@@ -154,6 +176,8 @@ def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, 
                       the anharmonic state-selected scheme is used; otherwise harmonic.
         symbols       element symbols, passed to the potential
         linear        True/False, or None to detect from the geometry
+        mode_order    anharmonic scheme only: "random" (ANT, SHARC) or "ascending"
+                      frequency (see the module docstring)
 
     Returns a dict with
         samples       list of dicts: coordinates (Angstrom), velocities (Angstrom/fs),
@@ -166,6 +190,8 @@ def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, 
     masses = np.asarray(masses, dtype=float)
     if potential is not None and symbols is None:
         raise ValueError("The anharmonic scheme needs `symbols` to call the potential.")
+    if mode_order not in MODE_ORDERS:
+        raise ValueError(f"mode_order must be one of {MODE_ORDERS}.")
 
     mode_data = nm.compute_normal_modes(coordinates, masses, hessian, linear=linear)
     indices = ps.real_mode_indices(mode_data["frequencies_cm1"])
@@ -177,7 +203,8 @@ def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, 
     samples = []
     for _ in range(int(n_samples)):
         xyz, vel, extra = place_on_energies(energies, indices, mode_data, coordinates, masses,
-                                            rng, potential=potential, symbols=symbols)
+                                            rng, potential=potential, symbols=symbols,
+                                            mode_order=mode_order)
         samples.append({"coordinates": xyz, "velocities": vel,
                         "mode_energies_kjmol": energies * c.HARTREE_TO_KJMOL,
                         "vibrational_energy_kjmol": e_total * c.HARTREE_TO_KJMOL, **extra})
@@ -188,5 +215,11 @@ def sample_fixed_normal_mode(coordinates, masses, hessian, quanta, n_samples=1, 
         "sampled_modes": indices,
         "quanta": n_k,
         "total_energy_kjmol": e_total * c.HARTREE_TO_KJMOL,
-        "method": "harmonic" if potential is None else "anharmonic state-selected",
+        "method": _method_name(potential, mode_order),
     }
+
+
+def _method_name(potential, mode_order):
+    if potential is None:
+        return "harmonic"
+    return "anharmonic state-selected" + (", ascending mode order" if mode_order == "ascending" else "")

@@ -198,3 +198,57 @@ def test_command_line_xyz_without_potential_is_refused(tmp_path):
     xyz.write_text("1\n\nH 0 0 0\n")
     with pytest.raises(SystemExit):
         cli.main(["fixed-normal-mode", str(xyz), "--quanta", "0"], out=stringio.StringIO())
+
+
+# MODE ORDER: A WEAKLY BOUND COMPLEX WITH A STIFF BOND AND LARGE-AMPLITUDE BENDS
+
+NEHF_MODEL = DATA.parent.parent / "examples" / "nehf_model" / "nehf_model.py"
+
+
+@pytest.fixture(scope="module")
+def nehf():
+    module = pot.load_module(NEHF_MODEL)
+    symbols = ["F", "H", "Ne"]
+    x_eq = module.equilibrium()
+    masses = np.array([el.mass_of(s) for s in symbols])
+    return module.energy, symbols, x_eq, masses, pot.numerical_hessian(module.energy, symbols, x_eq)
+
+
+def _kinetic_energy_across_hf(sample, masses):
+    from qctpy.analysis import bond_report
+    return bond_report(sample["coordinates"], sample["velocities"], masses, 0, 1)[2]
+
+
+def test_random_mode_order_moves_stretch_energy_into_the_bends(nehf):
+    energy, symbols, x_eq, masses, hessian = nehf
+    result = sample_fixed_normal_mode(x_eq, masses, hessian, 0, n_samples=40, seed=1,
+                                      potential=energy, symbols=symbols)
+    across = [_kinetic_energy_across_hf(s, masses) for s in result["samples"]]
+    # THE TWO BENDS HAVE 0.95 KJ/MOL OF ZPE BETWEEN THEM; SOME SAMPLES GET TEN TIMES MORE.
+    assert max(across) > 9.5
+
+
+def test_ascending_mode_order_keeps_the_energy_in_place(nehf):
+    energy, symbols, x_eq, masses, hessian = nehf
+    result = sample_fixed_normal_mode(x_eq, masses, hessian, 0, n_samples=40, seed=1,
+                                      potential=energy, symbols=symbols, mode_order="ascending")
+    across = [_kinetic_energy_across_hf(s, masses) for s in result["samples"]]
+    assert max(across) < 2.5
+    assert result["method"] == "anharmonic state-selected, ascending mode order"
+    total = result["total_energy_kjmol"]
+    assert all(abs(s["energy_on_surface_kjmol"] - total) < 1e-8 for s in result["samples"])
+
+
+def test_invalid_mode_order(nehf):
+    energy, symbols, x_eq, masses, hessian = nehf
+    with pytest.raises(ValueError, match="mode_order"):
+        sample_fixed_normal_mode(x_eq, masses, hessian, 0, potential=energy, symbols=symbols,
+                                 mode_order="descending")
+
+
+def test_command_line_mode_order(tmp_path):
+    out = stringio.StringIO()
+    cli.main(["fixed-normal-mode", str(NEHF_MODEL.with_suffix(".xyz")), "--potential", str(NEHF_MODEL),
+              "--quanta", "0", "-n", "2", "--seed", "1", "--mode-order", "ascending",
+              "-o", str(tmp_path / "ic.xyz")], out=out)
+    assert "ascending mode order" in out.getvalue()

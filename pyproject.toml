@@ -19,6 +19,7 @@ notebooks = ["jupyter", "matplotlib"]
 qctpy-sample = "qctpy.cli:main"
 qctpy-dynamics = "qctpy.dynamics.cli:main"
 qctpy-analyse = "qctpy.analysis:main"
+qctpy-modes = "qctpy.analysis:modes_main"
 
 [tool.setuptools.packages.find]
 include = ["qctpy*"]

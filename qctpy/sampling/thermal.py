@@ -25,7 +25,7 @@ import numpy as np
 from ..core import constants as c
 from ..core import normal_modes as nm
 from ..core import phase_space as ps
-from .fixed_normal_mode import place_on_energies, quanta_to_energies
+from .fixed_normal_mode import MODE_ORDERS, _method_name, place_on_energies, quanta_to_energies
 
 
 def boltzmann_ratio(frequencies_cm1, temperature):
@@ -59,7 +59,7 @@ def mean_thermal_energy(frequencies_cm1, temperature):
 
 
 def sample_thermal(coordinates, masses, hessian, temperature, n_samples=1, seed=None,
-                   potential=None, symbols=None, linear=None):
+                   potential=None, symbols=None, linear=None, mode_order="random"):
     """
     Generate thermally populated vibrational initial conditions.
 
@@ -87,6 +87,8 @@ def sample_thermal(coordinates, masses, hessian, temperature, n_samples=1, seed=
     masses = np.asarray(masses, dtype=float)
     if potential is not None and symbols is None:
         raise ValueError("The anharmonic scheme needs `symbols` to call the potential.")
+    if mode_order not in MODE_ORDERS:
+        raise ValueError(f"mode_order must be one of {MODE_ORDERS}.")
 
     mode_data = nm.compute_normal_modes(coordinates, masses, hessian, linear=linear)
     indices = ps.real_mode_indices(mode_data["frequencies_cm1"])
@@ -97,7 +99,8 @@ def sample_thermal(coordinates, masses, hessian, temperature, n_samples=1, seed=
         quanta = sample_quanta(freqs, temperature, rng)
         energies = quanta_to_energies(quanta, freqs)
         xyz, vel, extra = place_on_energies(energies, indices, mode_data, coordinates, masses,
-                                            rng, potential=potential, symbols=symbols)
+                                            rng, potential=potential, symbols=symbols,
+                                            mode_order=mode_order)
         samples.append({"coordinates": xyz, "velocities": vel, "quanta": quanta,
                         "mode_energies_kjmol": energies * c.HARTREE_TO_KJMOL,
                         "vibrational_energy_kjmol": float(energies.sum()) * c.HARTREE_TO_KJMOL,
@@ -109,5 +112,5 @@ def sample_thermal(coordinates, masses, hessian, temperature, n_samples=1, seed=
         "sampled_modes": indices,
         "temperature": float(temperature),
         "mean_energy_per_mode_kjmol": mean_thermal_energy(freqs, temperature) * c.HARTREE_TO_KJMOL,
-        "method": "harmonic" if potential is None else "anharmonic state-selected",
+        "method": _method_name(potential, mode_order),
     }
